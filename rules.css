@@ -100,6 +100,8 @@
 .game-rules .rule-hint {
   display: none;
 }
+.game-rules:has([name="rule-repeats"]:checked) .hint-with-repeats,
+.game-rules:has([name="rule-repeats"]:not(:checked)) .hint-without-repeats,
 .game-rules:has([value="free"]:checked) .hint-free,
 .game-rules:has([value="turn"]:checked) .hint-turn,
 .game-rules:has([value="round"]:checked) .hint-round,

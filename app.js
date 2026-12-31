@@ -389,6 +389,7 @@ function lobby() {
   const s = view.settings, can = canStart()
   const details = [
     [t('Code', 'Κωδικός'), `${s.length} × ${label(s.pool, t)}`],
+    [t('Repeated characters', 'Επανάληψη χαρακτήρων'), s.repeats ? t('Yes', 'Ναι') : t('No', 'Όχι')],
     [t('Mode', 'Λειτουργία'), label(s.mode, t)],
     [t('Wins needed', 'Στόχος νικών'), s.target],
     [t('Next dealer', 'Επόμενος dealer'), s.auto ? t('Computer', 'Υπολογιστής') : label(s.rotation, t)],
@@ -509,16 +510,24 @@ function typeKey(key) {
     const c = normalize(key)
     if (!c || c.length !== 1 || !availableKeys().includes(c) || i >= s.length) return
     const next = entry.slice(0, i) + c + entry.slice(i + 1)
-    if (!s.repeats && new Set(next).size !== next.length) return error('badCode')
+    if (!s.repeats && new Set(next).size !== next.length) {
+      return toast(t('Use each character only once.', 'Κάθε χαρακτήρας επιτρέπεται μόνο μία φορά.'))
+    }
     entry = next
     focusIndex = null
   }
   updateInput()
 }
+function syncKeys() {
+  for (const key of document.querySelectorAll('.pad [data-act="key"]')) {
+    key.disabled = !view.settings.repeats && entry.includes(key.dataset.value)
+  }
+}
 function updateInput() {
   if (!$('#editor')) return
   $('#toast').className = ''
   $('#input').innerHTML = slots(entry, view.settings.length, true)
+  syncKeys()
   updateTime()
 }
 function resetEntry() {
@@ -744,6 +753,7 @@ function render() {
     stage.insertAdjacentHTML('afterbegin', `<div class="banner">${t('Reconnecting…', 'Επανασύνδεση…')}</div>`)
   }
   if ($('.seats')) $('.seats').scrollTop = seatsOffset
+  if ($('#editor')) syncKeys()
   updateTime()
 }
 function receive(next) {

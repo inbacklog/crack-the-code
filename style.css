@@ -693,6 +693,13 @@ dd {
   font-size: 25px;
   border-radius: 14px;
 }
+.pad .key:disabled {
+  opacity: .46;
+  background: #101436;
+  box-shadow: inset 0 2px 3px #070921;
+  border-color: #7279a5;
+  cursor: not-allowed;
+}
 .pad.numeric {
   max-width: calc(var(--keys) * 90px);
   margin-inline: auto;

@@ -90,6 +90,20 @@ test('custom pools keep their configured order and permit different character co
   assert.deepEqual(g.winners, ['A'])
 })
 
+test('the repeat switch applies to both dealer and guessers without spending invalid attempts', () => {
+  const game = create({ repeats: false })
+  rejects(() => game.act('D', { type: 'start', secret: '5115' }), 'badCode')
+  game.act('D', { type: 'start', secret: '5832' })
+  rejects(() => guess(game, 'A', '5838'), 'badCode')
+  assert.equal(row(game, 'A').attempts, 0)
+  guess(game, 'A', '5823')
+  assert.equal(row(game, 'A').latest, 2)
+  const open = create({ repeats: true })
+  open.act('D', { type: 'start', secret: '5115' })
+  guess(open, 'A', '5511')
+  assert.equal(row(open, 'A').latest, 2)
+})
+
 test('Greek input, uniform character pools, no repeats, leading zeroes', () => {
   assert.equal(normalize(' σ ς ά Ώ '), 'ΣΣΑΩ')
   assert.equal(alphabet({ pool: 'greek' }).length, 24)

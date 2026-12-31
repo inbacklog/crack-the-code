@@ -57,6 +57,10 @@ export function settingsForm(settings, t, local = false, readOnly = false) {
         `<input name="rule-custom" type="text" maxlength="256" autocomplete="off" spellcheck="false"
           value="${escapeAttribute(s.custom)}" placeholder="ABC123">`)}
       ${toggle('repeats', t('Allow repeated characters', 'Επανάληψη χαρακτήρων'))}
+      ${hint('with-repeats', 'The same digit or letter can appear more than once, as in 5115.',
+        'Το ίδιο ψηφίο ή γράμμα μπορεί να μπει πολλές φορές, όπως στο 5115.')}
+      ${hint('without-repeats', 'Each character can appear only once in the secret and in each guess.',
+        'Κάθε χαρακτήρας μπαίνει μόνο μία φορά στον κωδικό και σε κάθε προσπάθεια.')}
       ${select('mode', t('Mode', 'Τρόπος παιχνιδιού'), ['free', 'round', 'turn', 'survival'])}
       ${number('target', t('Wins to finish', 'Νίκες για τίτλο'), 1, 99)}
       ${hint('free', local ? 'Pass the device after each guess. First to crack the code wins.' : 'Everyone plays at once. First to crack the code wins.',
