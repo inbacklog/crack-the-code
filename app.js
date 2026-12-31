@@ -165,7 +165,7 @@ function help() {
     `<p>${
       t(
         'The dealer sets a secret. Everyone else races to match it exactly. Each guess tells you only how many characters are in the right spot.',
-        'Ο dealer βάζει έναν μυστικό κωδικό. Κέρδισε βρίσκοντάς τον πρώτο απ’ όλους. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
+        'Ο dealer βάζει έναν μυστικό κωδικό. Όποιος τον βρει πρώτος κερδίζει. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
       )
     }</p>
   <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4)}
@@ -340,7 +340,7 @@ function roster() {
   }
     <h3>${icon('users')}${playersTitle()} <small>${view.players.filter((p) => !p.spectator).length}${
     !local ? ' / ' + s.maxPlayers : ''
-  }</small></h3>
+  }</small></h3><div class="seats">
     ${
     view.players.map((p) => {
       const dealer = p.id === view.dealer
@@ -373,7 +373,7 @@ function roster() {
           : ''
       }</div></div>`
     }).join('')
-  }
+  }</div>
     ${
     !local && !me().spectator && !canStart()
       ? btn(
@@ -564,26 +564,38 @@ function board() {
     </section>`
 }
 function historyPane() {
-  const everyone = view.dealer === view.me || view.settings.visibility === 'public' ||
+  const everyone = (!local && view.dealer === view.me) || view.settings.visibility === 'public' ||
     (view.phase === 'ended' && view.settings.revealHistory)
   const personal = view.me !== view.dealer && !me().spectator && !(local && view.phase === 'ended')
-  if (!personal && !everyone) return ''
-  const mine = personal && (!everyone || showing === 'mine')
+  const winnersOnly = !everyone && view.phase === 'ended' && view.winners.length > 0
+  if (!personal && !everyone && !winnersOnly) return ''
+  const mine = personal && ((!everyone && !winnersOnly) || showing === 'mine')
   const rows = view.players.filter((p) => !mine || p.id === view.me).flatMap((p) =>
-    p.history.map((h, i) => ({ ...h, player: p, n: i + 1 }))
+    p.history.map((h, i) => ({ ...h, player: p, n: h.winning ? p.attempts : i + 1 }))
+      .filter((h) => mine || everyone || h.winning)
   ).sort((a, b) => b.at - a.at)
   return `<section class="pane" id="history"><div class="line"><h3>${
-    mine ? t('My guesses', 'Προσπάθειές μου') : t('All guesses', 'Όλες οι προσπάθειες')
+    mine
+      ? t('My guesses', 'Προσπάθειές μου')
+      : winnersOnly
+      ? t('Winning guesses', 'Νικητήριες προσπάθειες')
+      : t('All guesses', 'Όλες οι προσπάθειες')
   }</h3>
     ${
-    personal && everyone ? btn('history', mine ? t('Show all', 'Όλες') : t('Mine', 'Δικές μου'), 'mini') : ''
+    personal && (everyone || winnersOnly)
+      ? btn(
+        'history',
+        mine ? (winnersOnly ? t('Winners', 'Νικητές') : t('Show all', 'Όλες')) : t('Mine', 'Δικές μου'),
+        'mini',
+      )
+      : ''
   }</div>
     <div class="feed">${
     rows.map((h) =>
       `<div class="line record ${h.winning ? 'winning' : ''}">
-      <span>${h.winning ? icon('cup', 16) : ''} ${mine ? '#' + h.n : esc(h.player.name)}</span><b>${
-        esc(h.guess)
-      }</b><strong>${h.score === null ? '…' : ratio(h.score)}</strong></div>`
+      <span>${h.winning ? icon('cup', 16) : ''} ${
+        mine ? '#' + h.n : esc(h.player.name) + (h.winning ? ' #' + h.n : '')
+      }</span><b>${esc(h.guess)}</b><strong>${h.score === null ? '…' : ratio(h.score)}</strong></div>`
     ).join('') ||
     `<p class="tiny">${t('Guesses will appear here.', 'Εδώ θα φαίνονται οι προσπάθειες.')}</p>`
   }</div></section>`
@@ -591,6 +603,7 @@ function historyPane() {
 function controls() {
   return `<div class="line controls"><div class="row">
     ${tool('rules', 'sliders', settingsTitle())}
+    ${tool('scores', 'cup', t('Live scores', 'Βαθμολογία'))}
     ${!local ? tool('qr', 'qr', codeTitle()) : ''}
     ${!local && owner() ? tool('manage', 'users', playersTitle()) : ''}</div><div class="row">${
     admin()
@@ -683,6 +696,7 @@ function celebrate() {
   setTimeout(() => bits.remove(), 4000)
 }
 function render() {
+  const seatsOffset = $('.seats')?.scrollTop || 0
   top()
   document.body.classList.toggle('room', !!view)
   const privacy = local && pass?.hidden
@@ -701,6 +715,7 @@ function render() {
   if (view && !local && net.status !== 'connected') {
     stage.insertAdjacentHTML('afterbegin', `<div class="banner">${t('Reconnecting…', 'Επανασύνδεση…')}</div>`)
   }
+  if ($('.seats')) $('.seats').scrollTop = seatsOffset
   updateTime()
 }
 function receive(next) {
@@ -708,7 +723,12 @@ function receive(next) {
   const phaseChange = view?.phase !== next.phase
   const editorChanged = view &&
     (view.dealer !== next.dealer || JSON.stringify(view.settings) !== JSON.stringify(next.settings))
-  const attempts = (v) => v.players.find((p) => p.id === v.me)?.attempts
+  const self = (v) => v.players.find((p) => p.id === v.me)
+  // Keep the keyboard in place when someone else plays during a tap.
+  const scoreUpdate = !local && !phaseChange && !editorChanged &&
+    next.phase === 'playing' && next.host === view.host && next.round === view.round &&
+    next.step === view.step && !$('.banner') && $('#editor') &&
+    self(view).canGuess && self(next).canGuess && self(view).attempts === self(next).attempts
   if (phaseChange || editorChanged) {
     if (next.phase !== 'paused' && view?.phase !== 'paused') resetEntry()
     secretSetup = false
@@ -717,8 +737,19 @@ function receive(next) {
       showing = next.phase === 'ended' ? 'all' : 'mine'
       globalThis.scrollTo(0, 0)
     }
-  } else if (pending && attempts(view) !== attempts(next)) resetEntry()
+  } else if (pending && self(view).attempts !== self(next).attempts) resetEntry()
   view = next
+  if (scoreUpdate) {
+    $('#board').outerHTML = board()
+    if (showing === 'all' && next.settings.visibility === 'public') {
+      const offset = $('.feed').scrollTop
+      $('#history').outerHTML = historyPane()
+      $('.feed').scrollTop = offset
+    }
+    updateTime()
+    return
+  }
+  if (!local && !phaseChange && !editorChanged && secretSetup && !$('.banner')) return
   if (!local && first) {
     history.replaceState(null, '', inviteLink())
     if (me().avatar == null) net.send({ type: 'avatar', avatar: face })
@@ -1023,6 +1054,9 @@ document.addEventListener('click', async (e) => {
       break
     case 'ready':
       send({ type: 'ready', ready: !me().ready })
+      break
+    case 'scores':
+      $('#board').scrollIntoView({ block: 'start' })
       break
     case 'rules':
       rules()

@@ -84,6 +84,8 @@ With Node.js 24 and Deno 2 on your path, run `node --test tests/*.test.js`. The 
 
 For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `BASE_URL` to test a hosted copy.
 
+Run `node tests/offline.mjs` to check a Greek mobile game after an offline refresh. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. For this last test use a server URL, not a static Pages URL.
+
 ## Credits
 
 QR codes use [Kazuhiko Arase’s QR Code Generator](assets/qr.js) under MIT. [Nunito](assets/nunito-LICENSE.txt) and [Manrope](assets/manrope-LICENSE.txt) are bundled under the SIL Open Font License. See the [title artwork notes](ART.md).

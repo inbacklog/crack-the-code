@@ -18,14 +18,22 @@ async function seat(name, profile) {
   const context = await browser.newContext({ ...profile, locale: 'en-US', reducedMotion: 'reduce' })
   const page = await context.newPage()
   page.setDefaultTimeout(15_000)
-  const player = { name, page, views: [], get view() { return this.views.at(-1) } }
-  page.on('pageerror', e => errors.push(name + ' · ' + e.message))
+  const player = {
+    name,
+    page,
+    views: [],
+    get view() {
+      return this.views.at(-1)
+    },
+  }
+  page.on('pageerror', (e) => errors.push(name + ' · ' + e.message))
   // Inspect only the server's view packets. Never log or retain session tokens.
-  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
-    const packet = JSON.parse(payload.toString())
-    if (packet.op === 'view') player.views.push(packet.view)
-  }))
-  player.click = async action => {
+  page.on('websocket', (ws) =>
+    ws.on('framereceived', ({ payload }) => {
+      const packet = JSON.parse(payload.toString())
+      if (packet.op === 'view') player.views.push(packet.view)
+    }))
+  player.click = async (action) => {
     const button = page.locator('[data-act="' + action + '"]:visible').first()
     if (profile.hasTouch) await button.tap()
     else await button.click()
@@ -49,15 +57,16 @@ async function fit(player, stage) {
   })
   assert.ok(content <= width + 1, player.name + ' · ' + stage + ' overflows (' + content + ' > ' + width + ')')
   if (process.env.SNAPSHOTS) {
-    await mkdir('test-results', {recursive:true})
-    await player.page.screenshot({path:'test-results/'+player.name+'-'+stage+'.png', fullPage:true})
+    await mkdir('test-results', { recursive: true })
+    await player.page.screenshot({ path: 'test-results/' + player.name + '-' + stage + '.png', fullPage: true })
   }
 }
 
 async function contains(player, selector, text) {
-  await player.page.waitForFunction(([selector, text]) =>
-    document.querySelector(selector)?.textContent.replace(/\s/g, '').includes(text),
-  [selector, text])
+  await player.page.waitForFunction(
+    ([selector, text]) => document.querySelector(selector)?.textContent.replace(/\s/g, '').includes(text),
+    [selector, text],
+  )
 }
 
 async function join(player, code) {
@@ -81,8 +90,11 @@ async function configure(player, options) {
   }
   await fit(player, 'rules')
   await form.locator('button[type="submit"]').click()
-  await waitFor(player, view => Object.entries(options).every(([k, v]) => view.settings[k] === v),
-    'the dealer’s settings did not reach the server')
+  await waitFor(
+    player,
+    (view) => Object.entries(options).every(([k, v]) => view.settings[k] === v),
+    'the dealer’s settings did not reach the server',
+  )
 }
 
 async function typeCode(player, value, action) {
@@ -91,7 +103,7 @@ async function typeCode(player, value, action) {
 }
 
 function row(view, player) {
-  return view.players.find(p => p.name === player.name)
+  return view.players.find((p) => p.name === player.name)
 }
 
 async function start(dealer, secret, participants) {
@@ -100,7 +112,7 @@ async function start(dealer, secret, participants) {
   await fit(dealer, 'secret editor')
   await typeCode(dealer, secret, 'start')
   for (const player of participants) {
-    await waitFor(player, view => view.phase === 'playing', 'game did not start')
+    await waitFor(player, (view) => view.phase === 'playing', 'game did not start')
     assert.equal(player.view.secret, player === dealer ? secret : null)
     await contains(player, '#board', 'Bea')
     await fit(player, 'live game')
@@ -110,11 +122,13 @@ async function start(dealer, secret, participants) {
 async function reveal(players, secret, winners) {
   for (const player of players) {
     await contains(player, '.reveal', secret)
-    await waitFor(player, view => view.phase === 'ended', 'missing reveal')
-    assert.deepEqual(new Set(player.view.winners), new Set(winners.map(p => p.view.me)))
+    await waitFor(player, (view) => view.phase === 'ended', 'missing reveal')
+    assert.deepEqual(new Set(player.view.winners), new Set(winners.map((p) => p.view.me)))
     assert.equal(player.view.secret, secret)
-    assert.ok(player.views.every(v => v.phase === 'ended' || v.dealer === v.me || v.secret === null),
-      'a competitor received the secret before completion')
+    assert.ok(
+      player.views.every((v) => v.phase === 'ended' || v.dealer === v.me || v.secret === null),
+      'a competitor received the secret before completion',
+    )
     await fit(player, 'reveal')
   }
 }
@@ -138,37 +152,55 @@ try {
   await room.waitFor({ timeout: 95_000 }) // Allow a free Render instance to wake.
   const code = (await room.textContent()).replace(/\s/g, '')
   assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/)
+  await host.click('qr')
+  await host.page.locator('.qr svg').waitFor()
+  assert.equal(new URL(await host.page.locator('#link').inputValue()).searchParams.get('room'), code)
+  await host.click('close')
   await join(alex, code)
   await join(bea, code)
-  await waitFor(host, v => row(v, alex)?.ready && row(v, bea)?.ready, 'ready status did not sync')
+  await waitFor(host, (v) => row(v, alex)?.ready && row(v, bea)?.ready, 'ready status did not sync')
   for (const p of players) await fit(p, 'lobby')
   await configure(host, { target: 2, visibility: 'semi', rotation: 'next' })
   await start(host, '5832', players)
   await typeCode(alex, '5124', 'guess')
   await contains(alex, '#history', '5124')
-  await waitFor(bea, v => row(v, alex).latest === 1, 'score did not sync')
+  await waitFor(bea, (v) => row(v, alex).latest === 1, 'score did not sync')
   assert.equal(row(bea.view, alex).attempts, 1)
   assert.deepEqual(row(bea.view, alex).history, [])
   assert.doesNotMatch((await bea.page.locator('body').innerText()).replace(/\s/g, ''), /5124/)
-  await waitFor(host, v => row(v, alex).history[0]?.guess === '5124', 'missing dealer history')
+  await waitFor(host, (v) => row(v, alex).history[0]?.guess === '5124', 'missing dealer history')
+  const seatId = alex.view.me
+  await alex.page.reload()
+  await contains(alex, '#history', '5124')
+  assert.equal(alex.view.me, seatId)
+  assert.equal(row(alex.view, alex).attempts, 1)
+  await host.click('pause')
+  await waitFor(bea, (v) => v.phase === 'paused', 'missing pause')
+  await host.click('resume')
+  await waitFor(bea, (v) => v.phase === 'playing', 'missing resume')
   await typeCode(bea, '5831', 'guess')
   await contains(bea, '#history', '5831')
-  await waitFor(alex, v => row(v, bea).latest === 3, 'missing second score')
+  await waitFor(alex, (v) => row(v, bea).latest === 3, 'missing second score')
   assert.deepEqual(row(alex.view, bea).history, [])
   await typeCode(bea, '5832', 'guess')
   await reveal(players, '5832', [bea])
-  console.log('Passed three-session room, visibility, live scores, mobile layouts and single winner')
+  assert.deepEqual(row(bea.view, alex).history, [])
+  assert.deepEqual(row(alex.view, bea).history.map((h) => h.guess), ['5832'])
+  await contains(alex, '#history .winning', '5832')
+  console.log(
+    'Passed three-session room, QR, visibility, reconnection, pause, live scores, mobile layouts and single winner',
+  )
 
   await host.click('again')
   for (const p of players) {
-    await waitFor(p, v => v.game === 2 && v.phase === 'lobby', 'replay did not sync')
+    await waitFor(p, (v) => v.game === 2 && v.phase === 'lobby', 'replay did not sync')
     assert.equal(p.view.dealer, alex.view.me)
     assert.equal(row(p.view, bea).points, 1)
   }
   await configure(alex, { mode: 'round', pool: 'english', length: 3, visibility: 'public' })
   await start(alex, 'ABC', players)
   await typeCode(host, 'ABC', 'guess')
-  await waitFor(bea, v => row(v, host).submitted, 'pending submission did not sync')
+  await waitFor(bea, (v) => row(v, host).submitted, 'pending submission did not sync')
   assert.equal(bea.view.phase, 'playing')
   assert.deepEqual(row(bea.view, host).history, [])
   await typeCode(bea, 'ABC', 'guess')

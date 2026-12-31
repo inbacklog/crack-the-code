@@ -1,0 +1,49 @@
+// Exercise a single full-size room with real WebSocket connections.
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { Connection } from '../transport.js'
+
+const url = process.env.BASE_URL || 'http://localhost:8000/'
+const seats = []
+const faults = []
+function player() {
+  const seat = new Connection(url, () => {}, () => {}, (e) => faults.push(e))
+  seats.push(seat)
+  return seat
+}
+async function waitFor(test) {
+  const until = Date.now() + 90_000
+  while (!test()) {
+    assert.deepEqual(faults, [])
+    assert.ok(Date.now() < until, 'Room synchronization timed out')
+    await sleep(50)
+  }
+}
+try {
+  const dealer = player()
+  dealer.create('Demo dealer')
+  await waitFor(() => dealer.view)
+  dealer.send({ type: 'settings', settings: { maxPlayers: 32, mode: 'round' } })
+  await waitFor(() => dealer.view.settings.maxPlayers === 32)
+  for (let i = 1; i <= 31; i++) player().join(dealer.code, 'Demo ' + i)
+  await waitFor(() => seats.every((s) => s.view?.players.length === 32))
+  dealer.send({ type: 'start', secret: '5832' })
+  await waitFor(() => seats.every((s) => s.view.phase === 'playing'))
+  const others = seats.slice(1)
+  for (const s of others) assert.equal(s.view.secret, null)
+  for (const s of others.slice(0, -1)) s.send({ type: 'guess', guess: '5124' })
+  await waitFor(() => dealer.view.players.filter((p) => p.submitted).length === 30)
+  const last = others.at(-1)
+  assert.ok(last.view.players.every((p) => !p.history.length))
+  last.send({ type: 'guess', guess: '5832' })
+  await waitFor(() => seats.every((s) => s.view.phase === 'ended'))
+  for (const s of seats) {
+    assert.deepEqual(s.view.winners, [last.view.me])
+    assert.equal(s.view.players.filter((p) => p.latest === 1).length, 30)
+    assert.equal(s.view.secret, '5832')
+  }
+  assert.deepEqual(faults, [])
+  console.log('32/32 connections synchronized. All received one correct winner and consistent scores.')
+} finally {
+  for (const seat of seats.reverse()) seat.close()
+}

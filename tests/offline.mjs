@@ -1,0 +1,150 @@
+// Optional mobile Pass & Play regression. The first visit installs the service
+// worker. Reload and play both games without reconnecting to the network.
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright')
+const base = new URL(process.env.BASE_URL || 'http://localhost:8000/')
+const launch = { headless: true }
+if (process.env.BROWSER_PATH) launch.executablePath = process.env.BROWSER_PATH
+else if (process.platform === 'win32' && !existsSync(chromium.executablePath())) launch.channel = 'msedge'
+const browser = await chromium.launch(launch)
+
+try {
+  const context = await browser.newContext({
+    ...devices['iPhone 13'],
+    locale: 'el-GR',
+    reducedMotion: 'reduce',
+    serviceWorkers: 'allow',
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(15_000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('websocket', () => errors.push('Pass & Play opened a WebSocket'))
+  const find = (selector) => page.locator(selector)
+  const tap = (act) => find('[data-act="' + act + '"]:visible').tap()
+  const compact = async (selector) => (await find(selector).textContent()).replace(/\s/g, '')
+  const person = (name) => find('.roster .person').filter({ hasText: name })
+
+  const fit = async (stage) => {
+    const overflow = await page.evaluate(async () => {
+      await document.fonts.ready
+      return document.documentElement.scrollWidth - document.documentElement.clientWidth
+    })
+    assert.ok(overflow <= 1, stage + ' has horizontal overflow of ' + overflow + 'px')
+  }
+
+  const handoff = async (name) => {
+    await find('.handoff').waitFor()
+    assert.ok((await find('.handoff h2').innerText()).includes(name))
+    assert.equal(await find('#history, #board, #input, #editor, .reveal, .record').count(), 0)
+    assert.doesNotMatch(await compact('#stage'), /ΩΨΑ|ΩΒΓ|ΨΑΩ|1\/3|0\/3/)
+    await fit('Privacy screen')
+    await tap('show')
+  }
+
+  const keys = async (value) => {
+    for (const letter of value) {
+      await find('[data-act="key"][data-value="' + letter + '"]').tap()
+    }
+  }
+
+  await page.goto(base.href)
+  await find('[data-act="offline"]').waitFor()
+  assert.ok(await page.evaluate(() => 'serviceWorker' in navigator), 'Use HTTPS or localhost')
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, {
+    timeout: 45_000,
+  })
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  const response = await page.reload()
+  assert.ok(response?.fromServiceWorker(), 'Offline navigation must come from the service worker')
+  await find('[data-act="offline"]').waitFor()
+  assert.equal(await page.evaluate(() => navigator.onLine), false)
+  assert.equal(await find('html').getAttribute('lang'), 'el')
+  assert.ok(await find('.hero img').evaluate((image) => image.naturalWidth > 0))
+  assert.match(await find('[data-act="offline"]').innerText(), /ίδια συσκευή/i)
+  await fit('Offline home')
+
+  await tap('offline')
+  await tap('add')
+  const names = ['Μαρία', 'Νίκος', 'Έλλη']
+  for (const [i, name] of names.entries()) await find('[data-person="' + i + '"]').fill(name)
+  await tap('local')
+  assert.equal(await find('.roster .person').count(), 3)
+  await person('Νίκος').locator('[data-act="avatar"]').tap()
+  await find('#modal [data-act="face"][aria-label="🐙"]').tap()
+  assert.equal(await person('Νίκος').locator('.avatar').textContent(), '🐙')
+  await fit('Three players')
+  await tap('rules')
+  const rule = (name) => find('#rules [name="rule-' + name + '"]')
+  await rule('pool').selectOption('greek')
+  await rule('length').selectOption('3')
+  await rule('repeats').uncheck()
+  await rule('mode').selectOption('turn')
+  await rule('visibility').selectOption('private')
+  await rule('rotation').selectOption('next')
+  await rule('target').fill('2')
+  await find('#rules button[type="submit"]').tap()
+  await tap('prepare')
+  await handoff('Μαρία')
+  assert.equal(await find('[data-act="key"]').count(), 24)
+  assert.match(await find('.ed-info').innerText(), /Χωρίς επαναλήψεις/)
+  await fit('Greek keyboard')
+  await keys('ΩΩ')
+  assert.equal(await compact('#input'), 'Ω', 'A repeated letter must be ignored')
+  assert.ok(await find('#submit').isDisabled())
+  await keys('ΨΑ')
+  assert.equal(await compact('#input'), 'ΩΨΑ')
+  await tap('mask')
+  assert.equal(await compact('#input'), '•••')
+  await tap('start')
+  await handoff('Νίκος')
+  assert.equal(await compact('#input'), '')
+  await keys('ΩΒΓ')
+  await tap('guess')
+  assert.equal(await compact('.play h2'), '1/3')
+  await tap('pass')
+  await handoff('Έλλη')
+  assert.equal(await find('#history .record').count(), 0)
+  assert.doesNotMatch(await compact('#stage'), /ΩΒΓ|1\/3/)
+  await keys('ΨΑΩ')
+  await tap('guess')
+  assert.equal(await compact('.play h2'), '0/3')
+  await tap('pass')
+  await handoff('Νίκος')
+  assert.equal(await compact('#history .record b'), 'ΩΒΓ')
+  assert.doesNotMatch(await compact('#stage'), /ΨΑΩ|0\/3/)
+  await keys('ΩΨΑ')
+  await tap('guess')
+  assert.equal(await compact('.reveal .slots'), 'ΩΨΑ')
+  assert.match(await find('.reveal h2').innerText(), /Νίκος/)
+  assert.equal(await compact('#history .winning b'), 'ΩΨΑ')
+  await fit('Winner')
+
+  await tap('again')
+  assert.match(await find('.setup h2').innerText(), /Παρτίδα 2/)
+  assert.match(await person('Νίκος').locator('small').innerText(), /Dealer.*1 πτ/)
+  assert.equal(await person('Νίκος').locator('.avatar').textContent(), '🐙')
+  await tap('prepare')
+  await handoff('Νίκος')
+  assert.equal(await compact('#input'), '')
+  await keys('ΖΗΘ')
+  await tap('start')
+  await handoff('Μαρία')
+  assert.equal(await find('#history .record').count(), 0)
+  await keys('ΖΗΘ')
+  await tap('guess')
+  assert.match(await find('.reveal h2').innerText(), /Μαρία/)
+  assert.equal(await page.evaluate(() => navigator.onLine), false)
+  assert.deepEqual(errors, [])
+  console.log(
+    'Passed offline reload, Greek mobile controls, private handoffs, scores, avatar and dealer rotation',
+  )
+} finally {
+  await browser.close()
+}

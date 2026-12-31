@@ -569,6 +569,12 @@ dialog {
   height: 37px;
   border-radius: 11px;
 }
+.seats {
+  max-height: min(42svh, 380px);
+  overflow: auto;
+  padding: 0 3px;
+  scrollbar-width: thin;
+}
 .roster h3 {
   margin: 18px 0 8px;
   padding-top: 16px;
@@ -862,6 +868,16 @@ dialog .big {
 }
 .controls {
   flex-wrap: wrap;
+}
+@media (min-width:761px) {
+  [data-act="scores"] {
+    display: none;
+  }
+}
+@media (max-width:760px) {
+  .seats {
+    max-height: min(27svh, 240px);
+  }
 }
 .controls .row {
   gap: 6px;
