@@ -176,6 +176,19 @@ test('sealed simultaneous rounds reveal both winners only after the last submiss
   assert.equal(row(a, b).history[0].winning, true);
 });
 
+test('reconnect before an acknowledgment cannot double count; stale round numbers are rejected', async t => {
+  const { dealer, a } = await table(t, { mode: 'free' });
+  a.send({ type: 'guess', guess: '1234' });
+  // Simulate losing the connection before the ack can reach the client.
+  a.lost(a.socket);
+  await until(() => a.status === 'connected' && !a.pending.size && row(a, a).attempts);
+  assert.equal(row(a, a).attempts, 1);
+  a.send({ type: 'guess', guess: '5832', round: a.view.round + 1 });
+  await until(() => a.errors.includes('notTurn'));
+  assert.equal(row(dealer, a).attempts, 1);
+  assert.equal(dealer.view.phase, 'playing');
+});
+
 test('automatic dealer hides the secret even from host and ends the game on schedule', async t => {
   const { dealer, a, b } = await table(t, { auto: true, gameTime: 1 });
   assert.equal(dealer.view.dealer, null);

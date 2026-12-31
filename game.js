@@ -5,7 +5,7 @@ export const defaults = Object.freeze({
   length: 4, pool: 'numbers', custom: 'ABC123', repeats: true,
   mode: 'free', attempts: 0, roundTime: 0, gameTime: 0,
   cooldown: 0, duplicates: true, maxPlayers: 12, spectators: true,
-  lateJoin: false, target: 1, rotation: 'next', auto: false, visibility: 'semi'
+  lateJoin: false, target: 1, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false
 })
 
 const numbers = '0123456789'
@@ -144,7 +144,7 @@ export class Game {
       check(!['playing', 'paused'].includes(this.phase) || this.settings.lateJoin, 'inProgress')
       check(this.members.length < this.settings.maxPlayers, 'roomFull')
     }
-    const p = { id, name, online: true, spectator, ready: false, wins: 0, points: 0, order: ++this.sequence }
+    const p = { id, name, avatar: null, online: true, spectator, ready: false, wins: 0, points: 0, order: ++this.sequence }
     resetPlayer(p)
     this.players.set(id, p)
     if (!spectator && !this.host) this.host = id
@@ -186,12 +186,16 @@ export class Game {
   act(id, action) {
     this.tick()
     const p = this.players.get(id)
-    check(p?.online && !p.spectator, 'forbidden')
+    check(p?.online && (!p.spectator || action?.type === 'avatar'), 'forbidden')
     check(action && typeof action === 'object')
     const admin = id === this.host || id === this.dealer
     const lobby = this.phase === 'lobby'
     const now = Date.now()
     switch (action.type) {
+      case 'avatar':
+        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 12)
+        p.avatar = action.avatar
+        break
       case 'ready':
         check(lobby && typeof action.ready === 'boolean')
         p.ready = action.ready
@@ -411,7 +415,10 @@ export class Game {
     check(this.players.has(id), 'notFound')
     const now = Date.now()
     const extra = this.phase === 'paused' ? now - this.stoppedAt : 0
-    const full = id === this.dealer || this.phase === 'ended'
+    const ended = this.phase === 'ended'
+    const full = id === this.dealer || ended
+    const showAllHistory = id === this.dealer || this.settings.visibility === 'public' ||
+      (ended && this.settings.revealHistory)
     const hidden = !full && this.settings.visibility === 'private'
     const sorted = this.competitors.sort((a, b) =>
       (b.best ?? -1) - (a.best ?? -1) || a.history.length - b.history.length ||
@@ -420,8 +427,9 @@ export class Game {
       const own = id === p.id
       const visible = own || !hidden
       const history = []
-      if (own || full || this.settings.visibility === 'public') {
+      if (own || showAllHistory || ended) {
         for (const { guess, score, round, at, winning } of p.history) {
+          if (!own && !showAllHistory && !winning) continue
           history.push({ guess, score, round, at, winning })
         }
       }
@@ -433,7 +441,7 @@ export class Game {
       }
       const rank = sorted.indexOf(p) + 1
       return {
-        id: p.id, name: p.name, online: p.online, spectator: p.spectator, ready: p.ready,
+        id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
         attempts: visible ? p.history.length + Number(!!p.pending) : null,
         best: visible ? p.best : null,

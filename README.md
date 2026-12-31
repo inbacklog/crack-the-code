@@ -1,0 +1,89 @@
+# Crack the Code
+
+[**Play in your browser**](https://inbacklog.github.io/crack-the-code/) · English and Greek · 2–32 players · No account or installation
+
+One player sets a secret. Everyone else races to find it. The only clue after a guess is **how many characters are exactly in place**. For a secret of `5832`, guessing `5124` scores **1/4**, `5831` scores **3/4**, and `2385` scores **0/4** even though it contains all four digits.
+
+## Start a game
+
+1. Create a room with a nickname and choose one of 12 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+2. Choose the alphabet, length, number of wins needed and how the dealer changes. For a quick first game, try four digits and free-for-all.
+3. Check who is ready, then enter a secret or generate one and start. Choose a computer dealer if everyone wants to guess.
+4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over.
+
+**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 12 avatar και στείλε στην παρέα τον σύνδεσμο ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+
+## Rules
+
+| Mode | How it works |
+| --- | --- |
+| Free-for-all | Guess independently. The first correct guess received by the server wins. |
+| Rounds | Submit once each. Scores appear together when everyone online has submitted or time runs out. All correct players win. |
+| Turns | Guess in seating order. Disconnected players are skipped. The optional timer applies to each turn. |
+| Survival | The final allowed guess can still win. A miss on that guess eliminates the player. The default is six attempts. |
+
+- **Codes** contain 2–10 characters from digits, English, Greek, English plus digits, or a custom pool. Leading zeroes count. Input is uppercased and accents are removed. Repeated characters within a code and resubmitting a previous guess are separate settings.
+- **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
+- **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
+- **Roles** stay separate. The host can lock the room, remove players and control admission. Ready status is advisory. The host or dealer can edit rules in the lobby, pause, resume or end play. The human dealer starts the game and cannot change the active secret. Keep the same dealer, rotate in order, choose the winner or pick randomly. You can also transfer the role in the lobby.
+
+## Share one device
+
+Open the page while online, choose **Pass & Play**, add the players and pass the device at each privacy screen. Once the game has loaded, shared play works offline. Even free-for-all uses one guess at a time on one device. The device holds the secret in memory, so play with people you trust. Refreshing ends the local session.
+
+## Run locally
+
+From the repository root, use [Deno 2](https://deno.com/) with no package installation or build step.
+
+```sh
+deno run --allow-net --allow-env=PORT,HOST,ALLOWED_ORIGINS --allow-read=. server.js
+```
+
+If you prefer Docker, build and run the image locally.
+
+```sh
+docker build -t crack-the-code .
+docker run --rm -p 8000:8000 crack-the-code
+```
+
+Open [localhost:8000](http://localhost:8000/). For a local game on a trusted network, open the computer’s LAN address on each phone, for example `http://192.168.1.20:8000/`. Create invitations from that address so they work on the other devices. The server defaults to `HOST=0.0.0.0` and `PORT=8000`. Use HTTPS for public play.
+
+## Publish your own copy
+
+### Multiplayer server
+
+1. Create a [Render Web Service](https://render.com/docs/web-services) from your GitHub repository. Select `main`, Docker, the root `Dockerfile` and the Free instance type. Use one instance and set the health check path to `/health`. The app reads Render’s `PORT`.
+2. Optionally set `ALLOWED_ORIGINS` to a comma-separated list such as `https://your-name.github.io,https://your-service.onrender.com`. Use origins without paths or trailing slashes. Leaving it empty accepts any browser origin.
+3. Deploy and check that `https://your-service.onrender.com/health` returns `ok`. The service also hosts the whole game at its root, with WebSockets on `/ws`.
+
+A [free Render instance](https://render.com/docs/free) can sleep after 15 idle minutes. Allow about a minute for the first connection after sleep. Open the game and create a room before inviting friends.
+
+### GitHub Pages
+
+Pages serves the frontend. Online rooms require a running WebSocket server. In a fork, set `BACKEND` in `config.js` to your own service URL for Pages visitors. An empty value uses the current host’s `/ws` for local or standalone deployments.
+
+```js
+export const BACKEND = location.hostname.endsWith('.github.io')
+  ? 'wss://your-service.onrender.com/ws'
+  : ''
+```
+
+For a custom domain, match its hostname too. Keep `.nojekyll`, push to `main`, then open **Settings → Pages → Deploy from a branch**. Choose **main** and **/(root)** and save. See [GitHub’s publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site). Verify the published site by joining a room from a second browser.
+
+## Architecture and limits
+
+- `app.js` renders the browser UI. `settings.js` provides the bilingual rules form. `game.js` runs on the server for multiplayer and locally for Pass & Play.
+- `server.js` owns the rooms and validates each action. Only a filtered `Game.view(id)` reaches each browser. Before the reveal only the human dealer receives the secret. With a computer dealer it stays on the server.
+- `transport.js` reconnects using a private seat token held in the tab’s session storage. Sequence numbers prevent duplicate submissions on retry. Game, round and turn identifiers reject stale guesses. After 45 seconds offline, the host role can pass to another online player.
+- A room code grants access while the room is open. Share it privately and lock the room once everyone has joined. Use nicknames. No database or player accounts are required.
+- Rooms and points live in one process. A restart or redeploy clears them. Rooms expire after five minutes with everyone disconnected or six hours without gameplay or joins. Leaving explicitly removes that seat.
+
+## Tests
+
+With Node.js 24 and Deno 2 on your path, run `node --test tests/*.test.js`. The engine tests cover scoring, visibility, timeouts, roles and series. The integration tests start an ephemeral Deno server and connect independent WebSocket clients to check reconnects, simultaneous wins and filtering.
+
+For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `BASE_URL` to test a hosted copy.
+
+## Credits
+
+QR codes use [Kazuhiko Arase’s QR Code Generator](assets/qr.js) under MIT. [Nunito](assets/nunito-LICENSE.txt) and [Manrope](assets/manrope-LICENSE.txt) are bundled under the SIL Open Font License. See the [title artwork notes](ART.md).

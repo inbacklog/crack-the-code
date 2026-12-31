@@ -1,0 +1,125 @@
+.game-rules {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  color: #f5f6ff;
+}
+.game-rules .rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.game-rules .rule-field {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  min-width: 0;
+  font-size: .9rem;
+  line-height: 1.3;
+  font-weight: 750;
+  text-align: left;
+}
+.game-rules :is(.rule-custom, .rule-repeats, .rule-visibility, .rule-revealHistory, .rule-maxPlayers,
+  .rule-duplicates, .rule-spectators, .rule-lateJoin, small) {
+  grid-column: 1 / -1;
+}
+.game-rules :is(input, select) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  padding: 9px;
+  min-height: 42px;
+  font-size: 1rem;
+}
+.game-rules :is(input, select, summary):focus-visible {
+  outline: 2px solid #ffd056;
+  outline-offset: 3px;
+}
+.game-rules :is(.rule-repeats, .rule-duplicates, .rule-spectators, .rule-lateJoin, .rule-revealHistory) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  cursor: pointer;
+}
+.game-rules input[type=checkbox] {
+  appearance: none;
+  margin: 0;
+  padding: 3px;
+  width: 46px;
+  height: 26px;
+  min-height: 0;
+  flex: none;
+  cursor: inherit;
+  background: #4a507c;
+  border: 0;
+  border-radius: 20px;
+}
+.game-rules input[type=checkbox]::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+}
+.game-rules input[type=checkbox]:checked {
+  background: #66e4dc;
+}
+.game-rules input[type=checkbox]:checked::before {
+  transform: translateX(20px);
+  background: #191d46;
+}
+.game-rules:disabled :is(label, select, input) {
+  cursor: default;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+}
+.game-rules small {
+  text-align: left;
+  color: #b2b9db;
+  line-height: 1.35;
+  font-size: .85rem;
+  margin: -4px 0 0;
+}
+.game-rules details {
+  border-top: 1px solid #ffffff24;
+  padding: 0;
+  margin: 14px 0 0;
+  text-align: left;
+}
+.game-rules summary {
+  font-weight: 800;
+  color: #66e4dc;
+  padding: 12px 0;
+  cursor: pointer;
+}
+.game-rules .rule-hint {
+  display: none;
+}
+.game-rules:has([value="free"]:checked) .hint-free,
+.game-rules:has([value="turn"]:checked) .hint-turn,
+.game-rules:has([value="round"]:checked) .hint-round,
+.game-rules:has([value="survival"]:checked) .hint-survival,
+.game-rules:has([value="true"]:checked) .hint-auto,
+.game-rules:has([value="public"]:checked) .hint-public,
+.game-rules:has([value="semi"]:checked) .hint-semi,
+.game-rules:has([value="private"]:checked) .hint-private {
+  display: block;
+}
+.game-rules:not(:has([value="custom"]:checked)) .rule-custom,
+.game-rules:has([value="public"]:checked) .rule-revealHistory,
+.game-rules:has([value="true"]:checked) .rule-rotation,
+.game-rules:has([value="free"]:checked, [value="survival"]:checked) .rule-roundTime:has(:valid) {
+  display: none;
+}
+@media (max-width: 380px) {
+  .game-rules .rule-grid { gap: 10px 6px; }
+  .game-rules select { padding-inline: 5px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-rules input[type=checkbox]::before { transition: transform .16s ease; }
+}

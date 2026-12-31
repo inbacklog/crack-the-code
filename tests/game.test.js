@@ -74,7 +74,7 @@ test('reject invalid settings atomically and invalid attempts never count', () =
     { pool: 'custom', custom: 'αάβ', repeats: false }, { custom: '🔐🔑' },
     { custom: 'A'.repeat(257) }, { target: 0 }, { attempts: -1 }, { mode: 'abc' },
     { roundTime: -1 }, { cooldown: '5' }, { maxPlayers: 2 }, { maxPlayers: 33 },
-    { visibility: 'any' }, { unknown: true }, { auto: 1 }, null, [],
+    { visibility: 'any' }, { revealHistory: 'true' }, { unknown: true }, { auto: 1 }, null, [],
     JSON.parse('{"__proto__":{}}')
   ]) {
     rejects(() => g.act('D', { type: 'settings', settings }), 'badSettings')
@@ -128,6 +128,32 @@ test('restricted room, spectator, host and dealer capabilities', () => {
   assert.equal(g.view('S').secret, '1984')
 })
 
+test('players and spectators can choose only their own avatar throughout the session', () => {
+  const g = create({ visibility: 'private' })
+  g.join('S', 'Watcher', true)
+  assert.equal(row(g, 'D', 'A').avatar, null)
+  g.act('A', { type: 'avatar', avatar: 0, id: 'B' })
+  assert.equal(row(g, 'B', 'A').avatar, 0)
+  assert.equal(row(g, 'A', 'B').avatar, null)
+  for (const avatar of [-1, 12, 0.5, '2', null, {}, undefined]) {
+    rejects(() => g.act('A', { type: 'avatar', avatar }), 'invalid')
+  }
+  g.act('D', { type: 'start', secret: '5832' })
+  g.act('S', { type: 'avatar', avatar: 11 })
+  assert.equal(row(g, 'A', 'S').avatar, 11)
+  rejects(() => guess(g, 'S', '5832'), 'forbidden')
+  g.act('D', { type: 'pause' })
+  g.act('D', { type: 'avatar', avatar: 7 })
+  g.disconnect('A')
+  rejects(() => g.act('A', { type: 'avatar', avatar: 1 }), 'forbidden')
+  g.reconnect('A')
+  assert.equal(row(g, 'A').avatar, 0)
+  g.act('D', { type: 'end' })
+  g.act('B', { type: 'avatar', avatar: 5 })
+  g.act('D', { type: 'again' })
+  assert.deepEqual(g.view('S').players.map(p => p.avatar), [7, 0, 5, 11])
+})
+
 test('a human dealer needs someone online to play', () => {
   const g = create({}, ['D'])
   rejects(() => g.act('D', { type: 'start' }), 'notEnough')
@@ -176,9 +202,33 @@ for (const visibility of ['private', 'semi', 'public']) {
     assert.equal(g.settings.length, 4)
     assert.equal(row(g, 'A').history[0].score, 1)
     assert.deepEqual(g.winners, [])
+    guess(g, 'B', '9876')
     guess(g, 'B', '5832')
-    assert.equal(row(g, 'S', 'A').history[0].guess, '1234')
+    assert.equal(g.settings.revealHistory, false)
+    for (const viewer of ['A', 'B', 'D', 'S']) {
+      const all = viewer === 'D' || visibility === 'public'
+      const a = row(g, viewer, 'A'), b = row(g, viewer, 'B')
+      assert.deepEqual(a.history.map(h => h.guess), all || viewer === 'A' ? ['1234'] : [])
+      assert.deepEqual(b.history.map(h => h.guess), all || viewer === 'B' ? ['9876', '5832'] : ['5832'])
+      assert.equal(b.history.at(-1).winning, true)
+      assert.equal(b.attempts, 2)
+      assert.equal(a.best, 1)
+      assert.equal(a.rank, 2)
+    }
     assert.equal(row(g, 'S', 'B').rank, 1)
+  })
+}
+
+for (const visibility of ['private', 'semi']) {
+  test(visibility + ' shares full history only after an opted-in reveal', () => {
+    const g = go({ visibility, revealHistory: true })
+    g.join('S', 'Watcher', true)
+    guess(g, 'A', '1111')
+    assert.deepEqual(row(g, 'B', 'A').history, [])
+    assert.deepEqual(row(g, 'S', 'A').history, [])
+    g.act('D', { type: 'end' })
+    assert.equal(row(g, 'B', 'A').history[0].guess, '1111')
+    assert.equal(row(g, 'S', 'A').history[0].guess, '1111')
   })
 }
 
@@ -327,4 +377,43 @@ test('disconnections cannot freeze pending rounds or leak the secret to a new ho
   g.act('A', { type: 'end' })
   g.act('A', { type: 'again' })
   assert.equal(g.dealer, 'A')
+})
+
+test('a disconnected lobby dealer can be replaced without losing the room', t => {
+  const advance = fakeClock(t)
+  const g = create()
+  rejects(() => g.act('D', { type: 'replaceSecret' }), 'invalid')
+  g.disconnect('D')
+  advance(45_000)
+  assert.equal(g.tick(), true)
+  assert.equal(g.host, 'A')
+  assert.equal(g.dealer, 'A')
+  g.reconnect('D')
+  g.act('A', { type: 'start', secret: '1776' })
+  assert.equal(g.view('D').secret, null)
+})
+
+test('turn clock stops when all competitors disconnect and restarts on reconnect', t => {
+  const advance = fakeClock(t)
+  const g = go({ mode: 'turn', roundTime: 10 })
+  g.disconnect('A')
+  g.disconnect('B')
+  advance(20_000)
+  assert.equal(g.tick(), false)
+  assert.equal(g.turn, null)
+  assert.equal(g.view('D').roundEnd, 0)
+  g.reconnect('A')
+  assert.equal(g.turn, 'A')
+  assert.equal(g.view('A').roundEnd - Date.now(), 10_000)
+  guess(g, 'A', '5832')
+  assert.deepEqual(g.winners, ['A'])
+})
+
+test('reducing the title target to a score already reached starts a new series', () => {
+  const g = go({ target: 3, rotation: 'stay' })
+  guess(g, 'B', '5832')
+  g.act('D', { type: 'again' })
+  g.act('D', { type: 'settings', settings: { target: 1 } })
+  assert.equal(row(g, 'B').points, 1)
+  assert.equal(row(g, 'B').wins, 0)
 })

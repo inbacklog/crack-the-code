@@ -1,0 +1,1143 @@
+import { alphabet, Game, generate, normalize, valid } from './game.js'
+import { Connection } from './transport.js'
+import { BACKEND } from './config.js'
+import { city, icon } from './icons.js'
+import { label, readSettings, settingsForm } from './settings.js'
+
+const $ = (s) => document.querySelector(s)
+const stage = $('#stage'), dialog = $('#modal')
+const read = (k) => {
+  try {
+    return localStorage.getItem('crack.' + k)
+  } catch {
+    return null
+  }
+}
+const save = (k, v) => {
+  try {
+    localStorage.setItem('crack.' + k, v)
+  } catch { /* Optional preferences */ }
+}
+let lang = read('lang') || (navigator.language.startsWith('el') ? 'el' : 'en')
+const t = (en, el) => lang === 'el' ? el : en
+const esc = (v) =>
+  String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll(
+    '"',
+    '&quot;',
+  ).replaceAll("'", '&#39;')
+const list = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('')
+const btn = (act, body, cls = '', attrs = '') =>
+  `<button type="button" class="${cls}" data-act="${act}" ${attrs}>${body}</button>`
+const title = (text) => `title="${esc(text)}" aria-label="${esc(text)}"`
+const tool = (act, img, text, extra = '') => btn(act, icon(img), 'tool', title(text) + ' ' + extra)
+const primary = (act, text, img = 'check', attr = '') => btn(act, icon(img) + text, 'big gold', attr)
+const passTitle = () => t('Pass & Play', 'Στην ίδια συσκευή')
+const settingsTitle = () => t('Game settings', 'Ρυθμίσεις παιχνιδιού')
+const how = () => t('How to play', 'Πώς παίζεται')
+const codeTitle = () => t('Room code', 'Κωδικός δωματίου')
+const startTitle = () => t('Start game', 'Έναρξη παρτίδας')
+const guessTitle = () => t('Submit guess', 'Υποβολή')
+const copyTitle = () => t('Copy link', 'Αντιγραφή link')
+const playersTitle = () => t('Players', 'Παίκτες')
+const nameTitle = () => t('Nickname', 'Ψευδώνυμο')
+const inviteParam = new URL(location.href).searchParams.get('room')?.toUpperCase()
+let room = /^[A-Z2-9]{6}$/.test(inviteParam) ? inviteParam : ''
+let screen = room ? 'join' : 'home', nick = '', localNames = ['', '']
+let view, local, pass, pending, entry = '', blind = false, focusIndex = null
+let sound = read('sound') === 'on', buzz = read('buzz') === 'on', ctx
+let secretSetup = false, toastTimer, showing = 'mine'
+const net = new Connection(BACKEND, receive, status, error)
+const byId = (id) => view.players.find((p) => p.id === id)
+const me = () => byId(view.me)
+const owner = () => !!local || view.me === view.host
+const admin = () => owner() || view.me === view.dealer
+const canStart = () => !!local || view.me === (view.dealer || view.host)
+const faces = ['🦊', '🐼', '🐯', '🐸', '🦝', '🐙', '🐵', '🦁', '🐨', '🐧', '🐺', '🐱']
+let face = Number(read('avatar') ?? Math.floor(Math.random() * faces.length))
+const avatar = (name, choice) => {
+  const num = Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0)
+  return `<span aria-hidden="true" class="avatar" style="--h:${((choice ?? num) * 41) % 360}">${
+    faces[choice ?? num % 12]
+  }</span>`
+}
+
+function feedback(win = false) {
+  if (buzz) navigator.vibrate?.(win ? [55, 45, 75] : 12)
+  if (!sound) return
+  try {
+    ctx ??= new AudioContext()
+    ctx.resume().catch(() => {})
+    const o = ctx.createOscillator(), g = ctx.createGain(), now = ctx.currentTime
+    o.frequency.setValueAtTime(win ? 420 : 620, now)
+    o.frequency.exponentialRampToValueAtTime(win ? 1650 : 280, now + (win ? .33 : .055))
+    g.gain.setValueAtTime(.052, now)
+    g.gain.exponentialRampToValueAtTime(.0001, now + (win ? .6 : .085))
+    o.connect(g).connect(ctx.destination)
+    o.start()
+    o.stop(now + .65)
+  } catch { /* Sound is optional on devices with restricted playback. */ }
+}
+function toast(message) {
+  const box = $('#toast')
+  clearTimeout(toastTimer)
+  ;(dialog.open ? dialog : document.body).append(box)
+  box.textContent = message
+  box.className = 'visible'
+  toastTimer = setTimeout(() => box.className = '', 3200)
+}
+function error(code) {
+  pending = false
+  const messages = {
+    invalidName: t('Choose a nickname with 1–20 characters.', 'Διάλεξε ψευδώνυμο με 1–20 χαρακτήρες.'),
+    nameTaken: t('That name is taken. Try another.', 'Το όνομα χρησιμοποιείται. Δοκίμασε άλλο.'),
+    roomFull: t('This room is full.', 'Το δωμάτιο είναι γεμάτο.'),
+    locked: t('The host locked this room.', 'Το δωμάτιο είναι κλειδωμένο.'),
+    spectatorsOff: t('Spectating is off.', 'Δεν επιτρέπονται θεατές.'),
+    inProgress: t('Game in progress. Try joining as a spectator.', 'Η παρτίδα ξεκίνησε. Δοκίμασε ως θεατής.'),
+    forbidden: t('Only the host or dealer can do that.', 'Αυτό γίνεται μόνο από τον οικοδεσπότη ή τον dealer.'),
+    badSettings: t(
+      'Check the alphabet size, player limit and spectators.',
+      'Έλεγξε το πλήθος χαρακτήρων, το όριο παικτών και τους θεατές.',
+    ),
+    notEnough: t(
+      'Invite another player or switch to computer dealer.',
+      'Προσκάλεσε έναν παίκτη ή επίλεξε τον υπολογιστή ως dealer.',
+    ),
+    badCode: t(
+      'Check the length, characters and repeats.',
+      'Έλεγξε το μήκος, τους χαρακτήρες και τις επαναλήψεις.',
+    ),
+    notTurn: t('The turn changed. Wait for yours.', 'Άλλαξε η σειρά. Περίμενε τη δική σου.'),
+    notPlaying: t('The game is no longer active.', 'Η παρτίδα δεν είναι σε εξέλιξη.'),
+    submitted: t('You already played this round.', 'Έπαιξες ήδη σε αυτόν τον γύρο.'),
+    cooldown: t('Wait for the countdown.', 'Περίμενε να λήξει η αντίστροφη μέτρηση.'),
+    duplicate: t('Already tried. Enter a different code.', 'Το δοκίμασες ήδη. Βάλε άλλον κωδικό.'),
+    eliminated: t('No guesses left.', 'Τέλος προσπαθειών.'),
+    network: t(
+      'Can’t reach the server. Check your connection and retry.',
+      'Δεν υπάρχει σύνδεση με τον server. Δοκίμασε ξανά.',
+    ),
+    roomMissing: t('Room not found. Check the code.', 'Δεν βρέθηκε δωμάτιο. Έλεγξε τον κωδικό.'),
+    roomExpired: t('The room expired. Create a new one.', 'Το δωμάτιο έληξε. Άνοιξε νέο.'),
+    sessionExpired: t('Session expired. Join again.', 'Η σύνδεση έληξε. Μπες ξανά.'),
+    kicked: t('You were removed from the room.', 'Απομακρύνθηκες από το δωμάτιο.'),
+    replaced: t('Your seat opened in another tab.', 'Μπήκες από άλλη καρτέλα.'),
+    rateLimit: t('Slow down for a moment.', 'Περίμενε μια στιγμή.'),
+    busy: t('Server busy. Try again shortly.', 'Ο server είναι απασχολημένος. Δοκίμασε ξανά.'),
+  }
+  toast(messages[code] || t('Try again.', 'Δοκίμασε ξανά.'))
+}
+function modal(heading, html) {
+  document.body.append($('#toast'))
+
+  dialog.innerHTML = `<div class="line"><h2 id="modalTitle">${heading}</h2>${
+    tool('close', 'close', t('Close', 'Κλείσιμο'))
+  }</div>${html}`
+  if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+}
+function dismiss() {
+  if (dialog.open) dialog.close()
+  document.body.append($('#toast'))
+}
+function top() {
+  document.documentElement.lang = lang
+  $('#top').innerHTML = `<div class="row">
+    ${view ? tool('leave', 'exit', t('Leave room', 'Έξοδος')) : ''}
+    ${btn('help', icon('help') + `<span>${how()}</span>`, 'nav help', title(how()))}
+    </div><div class="row">
+    ${
+    btn('language', icon('globe', 19) + t('EN', 'ΕΛ'), 'nav', title(t('Switch to Greek', 'Switch to English')))
+  }
+    ${
+    tool(
+      'sound',
+      sound ? 'sound' : 'muted',
+      sound ? t('Mute', 'Σίγαση') : t('Enable sound', 'Ενεργοποίηση ήχου'),
+    )
+  }
+    ${tool('preferences', 'sliders', t('Preferences', 'Προτιμήσεις'))}
+    </div>`
+}
+function help() {
+  modal(
+    how(),
+    `<p>${
+      t(
+        'The dealer sets a secret. Everyone else races to match it exactly. Each guess tells you only how many characters are in the right spot.',
+        'Ο dealer βάζει έναν μυστικό κωδικό. Κέρδισε βρίσκοντάς τον πρώτο απ’ όλους. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
+      )
+    }</p>
+  <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4)}
+  <p>${t('Pick a guess to see its score.', 'Διάλεξε μια προσπάθεια για να δεις το σκορ.')}</p>
+  <div class="row center">${
+      ['5124', '2385', '5831', '5832'].map((n) => btn('example', n, 'mini', `data-value="${n}"`)).join('')
+    }</div>
+  <h2 id="example" aria-live="polite">… / 4</h2></div>
+  <p>${
+      t(
+        'Invite friends with your link or QR. Choose a computer dealer if everyone wants to guess. In Pass & Play, hand the device over behind a privacy screen.',
+        'Στείλε link ή QR στην παρέα. Για να παίξετε όλοι, βάλε τον υπολογιστή ως dealer. Στην ίδια συσκευή, δώσε το κινητό στον επόμενο όταν κρυφτούν τα στοιχεία σου.',
+      )
+    }</p>
+  <p>${
+      t(
+        'The first exact guess wins. In Rounds, everyone gets one try before scores appear and several players can win together. Each win earns a point. Reach the win target to take the series.',
+        'Κερδίζει όποιος το βρει πρώτος. Στη λειτουργία με γύρους, παίζετε από μία φορά πριν εμφανιστούν τα σκορ και μπορεί να κερδίσουν πολλοί μαζί. Κάθε νίκη δίνει έναν πόντο. Φτάσε τον στόχο νικών για να πάρεις τη σειρά.',
+      )
+    }</p>
+  ${primary('close', t('Got it', 'Το έπιασα'))}`,
+  )
+}
+function home() {
+  const name = `<label class="nick" for="nick">${nameTitle()}</label>
+    <div class="name-field">${
+    btn('avatar', avatar(nick, face), 'avatar-btn', title(t('Choose avatar', 'Διάλεξε avatar')))
+  }<input id="nick" type="text" autocomplete="off" maxlength="20" placeholder="${
+    t('Enter your name', 'Γράψε το όνομά σου')
+  }" value="${esc(nick)}">${tool('shuffle', 'dice', t('Random name', 'Τυχαίο όνομα'))}</div>`
+  const mainButton = (a, i, txt, c) =>
+    btn(a, icon(i, 28) + `<span>${txt}</span>` + icon('right', 21), 'big menu-btn ' + c)
+  const join = screen === 'join', offline = screen === 'offline'
+  const back = btn('back', icon('back', 18) + t('Back', 'Πίσω'), 'plain')
+  let body
+  if (net.status !== 'closed') {
+    body = `<div class="center wait"><div class="spinner"></div><h2>${t('Connecting…', 'Σύνδεση…')}</h2><p>${
+      t(
+        'The first room after a break may take a minute.',
+        'Το πρώτο δωμάτιο μετά από παύση ίσως χρειαστεί ένα λεπτό.',
+      )
+    }</p>${btn('cancel', t('Cancel', 'Άκυρο'), 'mini')}</div>`
+  } else if (offline) {
+    body = `${back}<h2>${passTitle()}</h2>
+    <p>${t('Add everyone, including the dealer.', 'Πρόσθεσε όλους τους παίκτες, μαζί με τον dealer.')}</p>
+    <div class="locals">${
+      localNames.map((n, i) =>
+        `<div class="row"><input autocomplete="off" data-person="${i}" value="${
+          esc(n)
+        }" maxlength="20" placeholder="${t('Player', 'Παίκτης')} ${i + 1}" aria-label="${
+          t('Player', 'Παίκτης')
+        } ${i + 1}">${i > 1 ? tool('remove', 'close', t('Remove', 'Αφαίρεση'), `data-value="${i}"`) : ''}</div>`
+      ).join('')
+    }</div>
+    ${localNames.length < 32 ? btn('add', icon('plus') + t('Add player', 'Προσθήκη παίκτη'), 'plain') : ''}
+    ${primary('local', t('Continue', 'Συνέχεια'), 'play')}`
+  } else if (join) {
+    body = `${back}<h2>${t('Join room', 'Είσοδος σε δωμάτιο')}</h2>${name}
+    <label class="nick" for="code">${codeTitle()}</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" placeholder="ABC123" value="${
+      esc(room)
+    }">
+    <label class="row check"><input id="spectate" type="checkbox">${
+      t('Watch as spectator', 'Είσοδος ως θεατής')
+    }</label>
+    ${primary('connect', t('Join room', 'Είσοδος'), 'enter')}`
+  } else {body = `${name}<div class="choices">
+    ${mainButton('create', 'create', t('Create room', 'Νέο δωμάτιο'), 'gold')}
+    ${mainButton('join', 'enter', t('Join room', 'Μπες σε δωμάτιο'), 'purple')}
+    <div class="or">${t('or', 'ή')}</div>
+    ${mainButton('offline', 'phone', passTitle(), 'navy')}</div>`}
+  return `<section class="home ${screen}"><div class="hero"><img src="assets/heist.webp" alt="Crack the Code" width="1254" height="1254" fetchpriority="high"></div><div class="menu">${body}</div></section>`
+}
+
+function chooseAvatar(id) {
+  const who = id && byId(id)
+  modal(
+    t('Choose avatar', 'Διάλεξε avatar'),
+    `<div class="faces">${
+      faces.map((emoji, i) =>
+        btn(
+          'face',
+          avatar('', i),
+          'avatar-btn',
+          `data-value="${i}" data-id="${esc(id)}" aria-label="${emoji}" aria-pressed="${
+            i === (who?.avatar ?? face)
+          }"`,
+        )
+      ).join('')
+    }</div>`,
+  )
+}
+
+function playerFace(p) {
+  const img = avatar(p.name, p.avatar)
+  return (local || p.id === view.me) && view.phase === 'lobby'
+    ? btn(
+      'avatar',
+      img,
+      'avatar-btn',
+      title(t('Choose avatar', 'Διάλεξε avatar')) + ` data-value="${esc(p.id)}"`,
+    )
+    : img
+}
+
+function inviteLink() {
+  const url = new URL(location.pathname, location.origin)
+  url.searchParams.set('room', net.code)
+  return url.href
+}
+function showQR() {
+  const qr = globalThis.qrcode(0, 'M')
+  qr.addData(inviteLink())
+  qr.make()
+  modal(
+    t('Scan to join', 'Σάρωσε για είσοδο'),
+    `<div class="center">
+    <div class="qr">${qr.createSvgTag(5, 20)}</div>
+    <h2 class="roomcode">${esc(net.code)}</h2>
+    <input id="link" aria-label="URL" value="${esc(inviteLink())}" readonly>
+    ${primary('copy', copyTitle(), 'copy')}</div>`,
+  )
+}
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(inviteLink())
+    toast(t('Invite link copied!', 'Το link αντιγράφηκε!'))
+  } catch {
+    showQR()
+    $('#link').select()
+    toast(t('Copy this link to invite your friends.', 'Αντίγραψε το link για την παρέα.'))
+  }
+}
+function roomTools() {
+  const lock = view.locked
+  return `<div class="line room-tools">
+    <div>${
+    local
+      ? `<h2>${passTitle()}</h2>`
+      : `<small>${codeTitle()}</small><b class="roomcode" id="room-code">${esc(net.code)}</b>`
+  }</div>
+    <div class="row">${
+    local ? '' : `
+    ${tool('copy', 'copy', copyTitle())}
+    ${tool('qr', 'qr', t('Show QR', 'Εμφάνιση QR'))}
+    ${navigator.share ? tool('share', 'share', t('Invite', 'Πρόσκληση')) : ''}
+    ${
+      owner()
+        ? tool(
+          'lock',
+          lock ? 'lock' : 'unlock',
+          lock ? t('Unlock', 'Ξεκλείδωμα') : t('Lock room', 'Κλείδωμα'),
+          'aria-pressed="' + lock + '"',
+        )
+        : lock
+        ? icon('lock')
+        : ''
+    }`
+  }</div>
+  </div>`
+}
+function roster() {
+  const s = view.settings
+  return `<section class="pane roster">${roomTools()}
+    ${
+    !local
+      ? `<p class="tiny">${
+        view.locked
+          ? t('Room locked to new players', 'Το δωμάτιο κλειδώθηκε')
+          : t('Share the link or QR to invite your friends.', 'Στείλε το link ή το QR στην παρέα σου.')
+      }</p>`
+      : ''
+  }
+    <h3>${icon('users')}${playersTitle()} <small>${view.players.filter((p) => !p.spectator).length}${
+    !local ? ' / ' + s.maxPlayers : ''
+  }</small></h3>
+    ${
+    view.players.map((p) => {
+      const dealer = p.id === view.dealer
+      const status = !p.online
+        ? t('Offline', 'Εκτός')
+        : p.spectator
+        ? t('Spectator', 'Θεατής')
+        : dealer
+        ? 'Dealer'
+        : p.ready || local
+        ? t('Ready', 'Έτοιμος')
+        : t('Waiting', 'Αναμονή')
+      const role = p.id === view.host
+        ? `<span class="crown" title="${t('Host', 'Οικοδεσπότης')}">${icon('crown', 16)}</span>`
+        : ''
+      return `<div class="line person"><div class="row">${playerFace(p)}<div class="who"><b>${
+        esc(p.name)
+      } ${role}</b><small class="${dealer ? 'gold-text' : p.ready ? 'aqua' : ''}">${status} ${
+        p.points ? ' · ' + p.points + ' ' + t('pts', 'πτ.') : ''
+      }</small></div></div>
+        <div class="row">
+        ${
+        admin() && !p.spectator && !dealer && p.online
+          ? btn('dealer', t('Make dealer', 'Νέος dealer'), 'mini', `data-value="${esc(p.id)}"`)
+          : ''
+      }
+        ${
+        owner() && p.id !== view.host && !local
+          ? tool('kick', 'close', t('Remove', 'Αφαίρεση'), `data-value="${esc(p.id)}"`)
+          : ''
+      }</div></div>`
+    }).join('')
+  }
+    ${
+    !local && !me().spectator && !canStart()
+      ? btn(
+        'ready',
+        icon('check') + (me().ready ? t('Ready!', 'Έτοιμος!') : t('I’m ready', 'Είμαι έτοιμος')),
+        me().ready ? 'big navy aqua' : 'big purple',
+      )
+      : ''
+  }
+    </section>`
+}
+function lobby() {
+  const s = view.settings, can = canStart()
+  const details = [
+    [t('Code', 'Κωδικός'), `${s.length} × ${label(s.pool, t)}`],
+    [t('Mode', 'Λειτουργία'), label(s.mode, t)],
+    [t('Wins needed', 'Στόχος νικών'), s.target],
+    [t('Next dealer', 'Επόμενος dealer'), s.auto ? t('Computer', 'Υπολογιστής') : label(s.rotation, t)],
+    [t('Visibility', 'Ορατότητα'), label(s.visibility, t)],
+  ]
+  if (secretSetup && can && !s.auto) {
+    return `<section class="pane solo center"><div class="line">${
+      tool('lobby', 'back', t('Lobby', 'Πίσω'))
+    }<b>${esc(byId(view.dealer)?.name)} · Dealer</b>${
+      tool('mask', 'eye', t('Show or hide', 'Εμφάνιση ή απόκρυψη'))
+    }</div>
+      <h2>${t('Set the secret', 'Βάλε τον κωδικό')}</h2>
+      <p class="tiny">${
+      t('Only the dealer should see this screen.', 'Μόνο ο dealer πρέπει να βλέπει αυτή την οθόνη.')
+    }</p>
+      ${editor(true)}</section>`
+  }
+  return `<div class="layout">${roster()}<section class="pane setup">
+    <h2>${t('Game', 'Παρτίδα')} ${view.game}</h2>
+    <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${btn('rules', icon('sliders') + settingsTitle(), 'big navy')}
+    ${
+    can
+      ? primary(
+        s.auto ? 'start' : 'prepare',
+        s.auto ? startTitle() : t('Set secret code', 'Βάλε κωδικό'),
+        s.auto ? 'play' : 'lock',
+      )
+      : `<p class="center">${t('Waiting for', 'Περιμένουμε τον παίκτη')} <b>${
+        esc(byId(view.dealer || view.host)?.name)
+      }</b>…</p>`
+  }
+  </section></div>`
+}
+function slots(value, length, edit = false) {
+  return `<div class="slots" style="--count:${length}">${
+    list(length, (i) => {
+      const v = esc(value[i] ? (edit && blind ? '•' : value[i]) : '')
+      return edit
+        ? btn(
+          'slot',
+          v,
+          `slot ${(focusIndex ?? value.length) === i ? 'cursor' : ''}`,
+          `data-value="${i}" aria-label="${t('Character', 'Χαρακτήρας')} ${i + 1}"`,
+        )
+        : `<span class="slot">${v}</span>`
+    })
+  }</div>`
+}
+function editor(dealing) {
+  const s = view.settings, letters = alphabet(s)
+  const columns = s.pool === 'numbers'
+    ? 5
+    : letters.length <= 6
+    ? letters.length
+    : letters.length <= 20
+    ? Math.ceil(letters.length / 2)
+    : letters.length === 24
+    ? 8
+    : 9
+  return `<div id="editor">
+    <div class="ed-info">${esc(label(s.pool, t))} · ${
+    s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')
+  }</div>
+    <div id="input">${slots(entry, s.length, true)}</div>
+    <div class="pad ${s.pool === 'numbers' ? 'numeric' : ''}" style="--keys:${columns}">${
+    [...letters].map((c) => btn('key', esc(c), 'key', `data-value="${esc(c)}"`)).join('')
+  }</div>
+    <div class="row edit-tools">${dealing ? btn('random', icon('dice') + t('Random', 'Τυχαίος'), 'plain') : ''}
+    ${btn('reset', t('Clear', 'Καθαρισμός'), 'plain')}${
+    tool('erase', 'clear', t('Backspace', 'Διαγραφή'))
+  }</div>
+    ${
+    primary(
+      dealing ? 'start' : 'guess',
+      dealing ? startTitle() : guessTitle(),
+      dealing ? 'play' : 'check',
+      'id="submit"',
+    )
+  }
+  </div>`
+}
+function typeKey(key) {
+  if (!$('#editor') || pending) return
+  const s = view.settings, i = focusIndex ?? entry.length
+  if (key === 'Backspace') {
+    const pos = focusIndex ?? Math.max(0, i - 1)
+    entry = entry.slice(0, pos) + entry.slice(pos + 1)
+    focusIndex = null
+  } else {
+    const c = normalize(key)
+    if (!c || c.length !== 1 || !alphabet(s).includes(c) || i >= s.length) return
+    const next = entry.slice(0, i) + c + entry.slice(i + 1)
+    if (!s.repeats && new Set(next).size !== next.length) return error('badCode')
+    entry = next
+    focusIndex = null
+  }
+  updateInput()
+}
+function updateInput() {
+  if (!$('#editor')) return
+  $('#input').innerHTML = slots(entry, view.settings.length, true)
+  updateTime()
+}
+function resetEntry() {
+  entry = ''
+  focusIndex = null
+  blind = false
+  pending = false
+}
+
+const time = (ms) => {
+  const secs = Math.max(0, Math.floor(ms / 1000))
+  return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`
+}
+const ratio = (n) => n == null ? '–' : n + '/' + view.settings.length
+function updateTime() {
+  if (!view) return
+  const now = view.phase === 'playing' ? Date.now() + (local ? 0 : net.clockOffset) : view.now
+  if ($('#elapsed')) $('#elapsed').textContent = time(view.elapsed + now - view.now)
+  for (const node of document.querySelectorAll('[data-until]')) {
+    const left = Number(node.dataset.until) - now
+    node.textContent = time(left + 999)
+    node.classList.toggle('urgent', left < 10000)
+  }
+  const submit = $('#submit')
+  if (submit) {
+    const wait = secretSetup ? 0 : Math.ceil((me().nextGuess - now) / 1000)
+    submit.disabled = !!pending || wait > 0 || !valid(entry, view.settings)
+    if (wait > 0) submit.textContent = `${t('Wait', 'Αναμονή')} ${wait}s`
+    else if (!submit.querySelector('svg')) submit.innerHTML = icon('check') + guessTitle()
+  }
+}
+function timers() {
+  return `<div class="row clock">${icon('clock', 18)}<span id="elapsed">${time(view.elapsed)}</span>
+    ${view.gameEnd ? `${t('Game', 'Παρτίδα')} <b data-until="${view.gameEnd}"></b>` : ''}
+    ${view.roundEnd ? `${t('Round', 'Γύρος')} <b data-until="${view.roundEnd}"></b>` : ''}</div>`
+}
+function board() {
+  const all = [...view.players].sort((a, b) => (a.rank ?? 100) - (b.rank ?? 100))
+  return `<section class="pane" id="board"><h3>${icon('cup')}${
+    view.phase === 'ended' ? t('Final rankings', 'Τελική κατάταξη') : t('Live scores', 'Ζωντανή βαθμολογία')
+  }</h3>
+    <div class="scorehead scores"><span>${t('Player', 'Παίκτης')}</span><span>${
+    t('Tries', 'Φορές')
+  }</span><span>${t('Last', 'Τώρα')}</span><span>${t('Best', 'Ρεκόρ')}</span><span>${
+    t('Pts', 'Πόντοι')
+  }</span></div>
+    ${
+    all.map((p) =>
+      `<div class="scores ${p.id === view.me ? 'own' : ''} ${view.winners.includes(p.id) ? 'winning' : ''}">
+      <div class="row"><i>${p.rank ?? ''}</i><span class="online ${p.online ? '' : 'off'}" title="${
+        p.online ? t('Online', 'Εντός') : t('Offline', 'Εκτός')
+      }">${playerFace(p)}</span><div class="who"><b>${esc(p.name)}</b><small>${
+        p.id === view.dealer
+          ? 'Dealer'
+          : p.spectator
+          ? t('Spectator', 'Θεατής')
+          : p.eliminated
+          ? t('Out', 'Εκτός')
+          : p.id === view.turn
+          ? t('Playing', 'Παίζει')
+          : p.submitted
+          ? t('Sent', 'Έστειλε')
+          : `${p.wins}/${view.settings.target} ${t('wins', 'νίκες')}`
+      }</small></div></div>
+      <span>${p.attempts ?? '–'}</span><span>${ratio(p.latest)}</span><span>${
+        ratio(p.best)
+      }</span><b>${p.points}</b>
+      </div>`
+    ).join('')
+  }
+    </section>`
+}
+function historyPane() {
+  const everyone = view.dealer === view.me || view.settings.visibility === 'public' ||
+    (view.phase === 'ended' && view.settings.revealHistory)
+  const personal = view.me !== view.dealer && !me().spectator && !(local && view.phase === 'ended')
+  if (!personal && !everyone) return ''
+  const mine = personal && (!everyone || showing === 'mine')
+  const rows = view.players.filter((p) => !mine || p.id === view.me).flatMap((p) =>
+    p.history.map((h, i) => ({ ...h, player: p, n: i + 1 }))
+  ).sort((a, b) => b.at - a.at)
+  return `<section class="pane" id="history"><div class="line"><h3>${
+    mine ? t('My guesses', 'Προσπάθειές μου') : t('All guesses', 'Όλες οι προσπάθειες')
+  }</h3>
+    ${
+    personal && everyone ? btn('history', mine ? t('Show all', 'Όλες') : t('Mine', 'Δικές μου'), 'mini') : ''
+  }</div>
+    <div class="feed">${
+    rows.map((h) =>
+      `<div class="line record ${h.winning ? 'winning' : ''}">
+      <span>${h.winning ? icon('cup', 16) : ''} ${mine ? '#' + h.n : esc(h.player.name)}</span><b>${
+        esc(h.guess)
+      }</b><strong>${h.score === null ? '…' : ratio(h.score)}</strong></div>`
+    ).join('') ||
+    `<p class="tiny">${t('Guesses will appear here.', 'Εδώ θα φαίνονται οι προσπάθειες.')}</p>`
+  }</div></section>`
+}
+function controls() {
+  return `<div class="line controls"><div class="row">
+    ${tool('rules', 'sliders', settingsTitle())}
+    ${!local ? tool('qr', 'qr', codeTitle()) : ''}
+    ${!local && owner() ? tool('manage', 'users', playersTitle()) : ''}</div><div class="row">${
+    admin()
+      ? `
+    ${
+        view.phase === 'playing'
+          ? btn('pause', icon('pause', 17) + t('Pause', 'Παύση'), 'mini')
+          : btn('resume', icon('play', 17) + t('Resume', 'Συνέχεια'), 'mini')
+      }
+    ${btn('finish', icon('stop', 17) + t('End', 'Λήξη'), 'mini')}`
+      : ''
+  }</div></div>`
+}
+function playing() {
+  const p = me(), s = view.settings
+  const round = ['round', 'turn'].includes(s.mode) ? ` · ${t('Round', 'Γύρος')} ${view.round}` : ''
+  let body
+  if (view.phase === 'paused') body = `<h2>${t('Game paused', 'Η παρτίδα είναι σε παύση')}</h2>`
+  else if (view.dealer === view.me) {
+    body = `<h2>${t('Your secret', 'Ο κωδικός σου')}</h2>${slots(view.secret, s.length)}`
+  } else if (p.spectator) body = `<h2>${t('Spectating', 'Παρακολούθηση')}</h2>`
+  else if (local && pass?.done) {
+    body = `<h2>${
+      p.latest === null || p.submitted ? t('Guess sealed', 'Η προσπάθεια καταχωρίστηκε') : ratio(p.latest)
+    }</h2>
+    <p>${
+      p.submitted
+        ? t('Results after everyone plays.', 'Αποτελέσματα όταν παίξουν όλοι.')
+        : t('Characters in the right spot', 'Χαρακτήρες στη σωστή θέση')
+    }</p>
+    ${primary('pass', t('Hide & pass', 'Απόκρυψη και αλλαγή'), 'phone')}`
+  } else if (p.canGuess) {
+    body = `<div class="line"><h2>${local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
+    <small>${t('Try', 'Προσπάθεια')} ${p.attempts + 1}${view.limit ? ' / ' + view.limit : ''}</small></div>${
+      editor(false)
+    }`
+  } else {body = `<h2>${
+      p.eliminated
+        ? t('No guesses left', 'Τέλος προσπαθειών')
+        : p.submitted
+        ? t('Waiting for the others…', 'Περιμένουμε τους άλλους…')
+        : t('Up next', 'Παίζει τώρα') + ' · ' + esc(byId(view.turn)?.name)
+    }</h2>`}
+  return `<div class="layout"><div class="stack">
+    <section class="pane play center">${controls()}
+      <div class="play-detail">${label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}</div>
+      ${timers()}${
+    p.latest != null && !local && !p.submitted
+      ? `<div class="last-score">${t('Last guess', 'Τελευταία προσπάθεια')} <strong>${
+        ratio(p.latest)
+      }</strong></div>`
+      : ''
+  }${body}</section>
+    ${historyPane()}</div>${board()}</div>`
+}
+function ended() {
+  const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
+  return `<div class="layout"><div class="stack">
+    <section class="reveal pane center">${icon(view.winners.length ? 'cup' : 'unlock', 54)}
+    <h2>${view.winners.length ? names(view.winners) + '!' : t('No winner', 'Χωρίς νικητή')}</h2>
+    <p>${
+    view.champions.length && view.settings.target > 1
+      ? t('Series won by ', 'Η σειρά ανήκει σε ') + names(view.champions)
+      : t('The secret code', 'Ο μυστικός κωδικός')
+  }</p>
+    ${slots(view.secret, view.settings.length)}${timers()}
+    ${
+    admin()
+      ? primary(
+        'again',
+        view.champions.length ? t('Play again', 'Παίξτε ξανά') : t('Next game', 'Επόμενη παρτίδα'),
+        'play',
+      )
+      : `<p>${t('Waiting for the next game…', 'Αναμονή για την επόμενη παρτίδα…')}</p>`
+  }</section>
+    ${historyPane()}</div>${board()}</div>`
+}
+function celebrate() {
+  feedback(true)
+  const bits = document.createElement('div')
+  bits.className = 'confetti'
+  bits.innerHTML = list(
+    68,
+    (i) =>
+      `<i style="left:${Math.random() * 100}%;background:${
+        ['#ffbf35', '#a28cff', '#6eeacb', '#ff7baf'][i % 4]
+      };animation-delay:${Math.random() * .9}s;animation-duration:${1.25 + Math.random() * 1.5}s"></i>`,
+  )
+  document.body.append(bits)
+  setTimeout(() => bits.remove(), 4000)
+}
+function render() {
+  top()
+  document.body.classList.toggle('room', !!view)
+  const privacy = local && pass?.hidden
+  stage.innerHTML = !view ? home() : privacy
+    ? `<section class="pane center solo handoff">
+    ${icon('lock', 40)}<p>${t('Pass the device to', 'Δώσε τη συσκευή στον παίκτη')}</p>
+    <h2>${playerFace(me())} ${esc(me().name)}</h2>
+    ${primary('show', t('I’m ready', 'Είμαι έτοιμος'), 'eye')}${
+      view.phase === 'playing' ? timers() : ''
+    }</section>`
+    : view.phase === 'lobby'
+    ? lobby()
+    : view.phase === 'ended'
+    ? ended()
+    : playing()
+  if (view && !local && net.status !== 'connected') {
+    stage.insertAdjacentHTML('afterbegin', `<div class="banner">${t('Reconnecting…', 'Επανασύνδεση…')}</div>`)
+  }
+  updateTime()
+}
+function receive(next) {
+  const first = !view
+  const phaseChange = view?.phase !== next.phase
+  const editorChanged = view &&
+    (view.dealer !== next.dealer || JSON.stringify(view.settings) !== JSON.stringify(next.settings))
+  const attempts = (v) => v.players.find((p) => p.id === v.me)?.attempts
+  if (phaseChange || editorChanged) {
+    if (next.phase !== 'paused' && view?.phase !== 'paused') resetEntry()
+    secretSetup = false
+    dismiss()
+    if (phaseChange) {
+      showing = next.phase === 'ended' ? 'all' : 'mine'
+      globalThis.scrollTo(0, 0)
+    }
+  } else if (pending && attempts(view) !== attempts(next)) resetEntry()
+  view = next
+  if (!local && first) {
+    history.replaceState(null, '', inviteLink())
+    if (me().avatar == null) net.send({ type: 'avatar', avatar: face })
+  }
+  render()
+  if (phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
+}
+function status(s) {
+  if (s === 'closed') {
+    view = null
+    secretSetup = false
+    resetEntry()
+    dismiss()
+    history.replaceState(null, '', location.pathname)
+  }
+  if (s !== 'connected') render()
+}
+function newLocal() {
+  try {
+    const g = new Game()
+    localNames.forEach((name, i) => {
+      const id = 'p' + i
+      g.join(id, name.trim() || `${t('Player', 'Παίκτης')} ${i + 1}`)
+      if (i === 0) {
+        g.act(id, { type: 'settings', settings: { mode: 'turn', maxPlayers: 32, visibility: 'private' } })
+        g.act(id, { type: 'avatar', avatar: face })
+      }
+    })
+    local = g
+    receive(g.view(g.host))
+  } catch (e) {
+    error(e.message)
+  }
+}
+// Erase the previous player's screen before changing hands, including on timeout.
+function handoff(dealer = false) {
+  const current = view.me
+  const order = local.competitors.map((p) => p.id)
+  const index = order.indexOf(current) + 1
+  const next = local.turn ||
+    [...order.slice(index), ...order.slice(0, index)].find((id) =>
+      local.view(id).players.find((p) => p.id === id)?.canGuess
+    )
+  const id = dealer ? local.dealer : next
+  if (!id) return
+  resetEntry()
+  pass = { hidden: true }
+  showing = 'mine'
+  dismiss()
+  receive(local.view(id))
+  globalThis.scrollTo(0, 0)
+}
+function send(action) {
+  if (!local) return net.send(action)
+  try {
+    const actor = action.type === 'guess'
+      ? view.me
+      : action.type === 'start'
+      ? local.dealer || local.host
+      : action.type === 'avatar'
+      ? action.id
+      : local.host
+    local.act(actor, action)
+    if (action.type === 'start') return handoff()
+    if (action.type === 'guess') {
+      resetEntry()
+      pass = { done: true }
+    }
+    if (local.phase === 'ended' || local.phase === 'lobby') pass = null
+    receive(local.view(local.phase === 'lobby' ? local.host : view.me))
+    return true
+  } catch (e) {
+    error(e.message)
+    return false
+  }
+}
+
+function preferences() {
+  const toggle = (action, text, enabled) =>
+    btn(
+      action,
+      `${text} <b class="${enabled ? 'aqua' : ''}">${enabled ? t('On', 'Ναι') : t('Off', 'Όχι')}</b>`,
+      'big navy',
+    )
+  modal(
+    t('Preferences', 'Προτιμήσεις'),
+    `
+    ${toggle('sound', t('Sound effects', 'Ηχητικά εφέ'), sound)}
+    ${'vibrate' in navigator ? toggle('buzz', t('Vibration', 'Δόνηση'), buzz) : ''}
+    ${btn('language', icon('globe') + t('Ελληνικά', 'English'), 'big navy')}`,
+    'preferences',
+  )
+}
+function enter(action) {
+  if (!nick.trim()) {
+    $('#nick').focus()
+    return error('invalidName')
+  }
+  if (action === 'create') return net.create(nick)
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(room)) {
+    $('#code').focus()
+    return error('roomMissing')
+  }
+  net.join(room, nick, $('#spectate').checked)
+}
+function rules() {
+  const edit = view.phase === 'lobby' && admin()
+  modal(
+    settingsTitle(),
+    `<form id="rules">${settingsForm(view.settings, t, !!local, !edit)}
+    ${
+      edit
+        ? `<button type="submit" class="big gold">${icon('check')}${t('Save settings', 'Αποθήκευση')}</button>`
+        : btn('close', t('Close', 'Κλείσιμο'), 'big navy')
+    }</form>`,
+    'rules',
+  )
+}
+function confirmAction(act, message, val = '') {
+  modal(
+    message,
+    `<div class="row">${btn('close', t('Cancel', 'Άκυρο'), 'big navy')}${
+      btn(act, t('Yes', 'Ναι'), 'big gold', `data-value="${esc(val)}"`)
+    }</div>`,
+  )
+}
+function submitCode() {
+  if (pending || !$('#submit') || $('#submit').disabled) return
+  pending = true
+  updateTime()
+  if (secretSetup) send({ type: 'start', secret: entry })
+  else send({ type: 'guess', guess: entry })
+}
+function leave() {
+  screen = 'home'
+  room = ''
+  pass = null
+  local = null
+  localNames = ['', '']
+  if (net.status !== 'closed') net.close()
+  else status('closed')
+}
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'nick') nick = e.target.value
+  if (e.target.id === 'code') room = e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (e.target.dataset.person != null) localNames[e.target.dataset.person] = e.target.value
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  if (e.target.id !== 'rules') return
+  const settings = readSettings(e.target)
+  if (
+    settings.pool === 'custom' &&
+    (alphabet(settings).length < 2 || alphabet(settings).length > 64 ||
+      (!settings.repeats && alphabet(settings).length < settings.length))
+  ) return error('badSettings')
+  if (send({ type: 'settings', settings })) dismiss()
+})
+document.addEventListener('keydown', (e) => {
+  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+  if (e.key === 'Enter' && ['nick', 'code'].includes(e.target.id)) {
+    return enter(screen === 'join' ? 'connect' : 'create')
+  }
+  if (!$('#editor')) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    if (!e.repeat) submitCode()
+  } else if (
+    e.key === 'Backspace' ||
+    (e.key.length === 1 && alphabet(view.settings).includes(normalize(e.key)) && e.key !== ' ')
+  ) {
+    e.preventDefault()
+    typeKey(e.key)
+    feedback()
+  }
+})
+document.addEventListener('paste', (e) => {
+  if (!$('#editor') || dialog.open || pending) return
+  const value = e.clipboardData.getData('text')
+  if (!valid(value, view.settings)) return error('badCode')
+  entry = normalize(value)
+  focusIndex = null
+  updateInput()
+})
+document.addEventListener('click', async (e) => {
+  const button = e.target.closest('[data-act]')
+  if (!button) return
+  const { act, value, id } = button.dataset
+  if (act !== 'sound') feedback()
+  switch (act) {
+    case 'language':
+      lang = lang === 'en' ? 'el' : 'en'
+      save('lang', lang)
+      dismiss()
+      render()
+      break
+    case 'sound':
+      sound = !sound
+      save('sound', sound ? 'on' : 'off')
+      if (sound) feedback()
+      top()
+      if (dialog.open) preferences()
+      break
+    case 'buzz':
+      buzz = !buzz
+      save('buzz', buzz ? 'on' : 'off')
+      preferences()
+      break
+    case 'preferences':
+      preferences()
+      break
+    case 'help':
+      help()
+      break
+    case 'example': {
+      const n = [...value].filter((c, i) => c === '5832'[i]).length
+      $('#example').textContent = `${value} → ${n}/4`
+      if (n === 4) feedback(true)
+      break
+    }
+    case 'close':
+      dismiss()
+      break
+    case 'shuffle':
+      nick = t(['Rocket', 'Shadow', 'Pixel', 'Luna', 'Nova', 'Pepper'], [
+        'Σπίθα',
+        'Σκιά',
+        'Αστέρι',
+        'Λούνα',
+        'Νόβα',
+        'Φλόγα',
+      ])[Math.floor(Math.random() * 6)] + Math.floor(10 + Math.random() * 90)
+      $('#nick').value = nick
+      break
+    case 'avatar':
+      chooseAvatar(value)
+      break
+    case 'face':
+      if (!local || id === view.host) {
+        face = Number(value)
+        save('avatar', String(face))
+      }
+      dismiss()
+      if (view) send({ type: 'avatar', id, avatar: Number(value) })
+      else render()
+      break
+    case 'create':
+    case 'connect':
+      enter(act)
+      break
+    case 'cancel':
+      net.close()
+      break
+    case 'offline':
+    case 'join':
+      if (act === 'offline' && nick) localNames[0] = nick
+      screen = act
+      render()
+      break
+    case 'back':
+      screen = 'home'
+      history.replaceState(null, '', location.pathname)
+      render()
+      break
+    case 'add':
+      localNames.push('')
+      render()
+      $(`[data-person="${localNames.length - 1}"]`).focus()
+      break
+    case 'remove':
+      localNames.splice(Number(value), 1)
+      render()
+      break
+    case 'local':
+      newLocal()
+      break
+    case 'leave':
+      confirmAction(
+        'exit',
+        local ? t('End this session?', 'Λήξη της σειράς;') : t('Leave the room?', 'Έξοδος από το δωμάτιο;'),
+      )
+      break
+    case 'exit':
+      leave()
+      break
+    case 'copy':
+      await copy()
+      break
+    case 'qr':
+      showQR()
+      break
+    case 'share':
+      try {
+        await navigator.share({ title: 'Crack the Code', url: inviteLink() })
+      } catch (err) {
+        if (err.name !== 'AbortError') await copy()
+      }
+      break
+    case 'lock':
+      dismiss()
+      send({ type: 'lock', locked: !view.locked })
+      break
+    case 'ready':
+      send({ type: 'ready', ready: !me().ready })
+      break
+    case 'rules':
+      rules()
+      break
+    case 'manage':
+      modal(
+        playersTitle(),
+        `${
+          btn(
+            'lock',
+            icon(view.locked ? 'lock' : 'unlock') +
+              (view.locked ? t('Unlock room', 'Ξεκλείδωμα') : t('Lock room', 'Κλείδωμα')),
+            'mini',
+          )
+        }
+      ${
+          view.players.filter((p) => p.id !== view.host).map((p) =>
+            `<div class="line person"><b class="who">${esc(p.name)}</b>${
+              tool('kick', 'close', t('Remove', 'Αφαίρεση'), `data-value="${esc(p.id)}"`)
+            }</div>`
+          ).join('')
+        }`,
+      )
+      break
+    case 'kick':
+      if (byId(value)) {
+        confirmAction('removePlayer', t('Remove ', 'Αφαίρεση ') + esc(byId(value).name) + '?', value)
+      }
+      break
+    case 'removePlayer':
+      dismiss()
+      send({ type: 'kick', id: value })
+      break
+    case 'dealer':
+      send({ type: 'dealer', id: value })
+      break
+    case 'prepare':
+      if (!view.players.some((p) => p.online && !p.spectator && p.id !== view.dealer)) return error('notEnough')
+      secretSetup = true
+      if (local) handoff(true)
+      else {
+        render()
+        globalThis.scrollTo(0, 0)
+      }
+      break
+    case 'lobby':
+      secretSetup = false
+      resetEntry()
+      render()
+      break
+    case 'show':
+      pass = null
+      render()
+      break
+    case 'pass':
+      handoff()
+      break
+    case 'key':
+      typeKey(value)
+      break
+    case 'erase':
+      typeKey('Backspace')
+      break
+    case 'slot':
+      focusIndex = Math.min(Number(value), entry.length)
+      updateInput()
+      break
+    case 'mask':
+      blind = !blind
+      updateInput()
+      break
+    case 'reset':
+      resetEntry()
+      updateInput()
+      break
+    case 'random':
+      entry = generate(view.settings)
+      focusIndex = null
+      updateInput()
+      break
+    case 'start':
+      if (view.settings.auto) send({ type: 'start' })
+      else submitCode()
+      break
+    case 'guess':
+      submitCode()
+      break
+    case 'history':
+      showing = showing === 'mine' ? 'all' : 'mine'
+      render()
+      break
+    case 'finish':
+      confirmAction('end', t('End game and reveal code?', 'Λήξη και αποκάλυψη κωδικού;'))
+      break
+    case 'end':
+      dismiss()
+      send({ type: 'end' })
+      break
+    case 'again':
+    case 'pause':
+    case 'resume':
+      send({ type: act })
+      break
+  }
+})
+dialog.addEventListener('cancel', dismiss)
+setInterval(() => {
+  if (local?.tick()) {
+    if (local.phase === 'ended') {
+      pass = null
+      receive(local.view(local.host))
+    } else handoff()
+  }
+  updateTime()
+}, 200)
+$('#sky').innerHTML = city()
+if (!room || !net.resume(room)) render()
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})
