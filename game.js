@@ -37,11 +37,10 @@ export function alphabet(s) {
   return Object.hasOwn(pools, s.pool) ? pools[s.pool] : ''
 }
 
-export function valid(value, s) {
+export function valid(value, settings, choices = alphabet(settings)) {
   const code = normalize(value)
-  const pool = alphabet(s)
-  return code.length === s.length && [...code].every(c => pool.includes(c)) &&
-    (s.repeats || new Set(code).size === code.length)
+  return code.length === settings.length && [...code].every(c => choices.includes(c)) &&
+    (settings.repeats || new Set(code).size === code.length)
 }
 
 function randomIndex(size) {
@@ -107,6 +106,7 @@ export class Game {
   resetGame() {
     this.phase = 'lobby'
     this.secret = null
+    this.choices = ''
     this.turn = null
     this.turnOrder = -1
     this.round = 1
@@ -227,7 +227,7 @@ export class Game {
         this.chosen = action.id
         this.settings.auto = false
         break
-      case 'start':
+      case 'start': {
         check(lobby && id === (this.dealer || this.host), 'forbidden')
         check(this.available.length, 'notEnough')
         if (this.settings.auto || action.secret === undefined || action.secret === '') {
@@ -236,12 +236,17 @@ export class Game {
           check(valid(action.secret, this.settings), 'badCode')
           this.secret = normalize(action.secret)
         }
+        // Always traverse the configured alphabet. Only membership is public,
+        // so permutations and repeated occurrences produce the same keys.
+        const symbols = new Set(this.secret)
+        this.choices = [...alphabet(this.settings)].filter(c => symbols.has(c)).join('')
         this.phase = 'playing'
         this.startedAt = now
         this.gameEnd = this.settings.gameTime ? now + this.settings.gameTime * 1000 : 0
         if (this.settings.mode === 'turn') this.advance(now)
         if (this.settings.mode === 'round') this.startClock(now)
         break
+      }
       case 'guess':
         check(id !== this.dealer, 'forbidden')
         check(this.phase === 'playing', 'notPlaying')
@@ -300,7 +305,7 @@ export class Game {
     check(s.mode !== 'turn' || p.id === this.turn, 'notTurn')
     check(!p.pending, 'submitted')
     check(now >= p.nextGuess, 'cooldown')
-    check(valid(value, s), 'badCode')
+    check(valid(value, s, this.choices), 'badCode')
     const guess = normalize(value)
     check(s.duplicates || !p.history.some(h => h.guess === guess), 'duplicate')
     let score = 0
@@ -332,6 +337,7 @@ export class Game {
     }
     if (this.phase !== 'paused') this.stoppedAt = now
     this.phase = 'ended'
+    this.choices = ''
     this.gameEnd = this.roundEnd = 0
     this.turn = null
   }
@@ -455,7 +461,7 @@ export class Game {
     })
     return {
       me: id, host: this.host, dealer: this.dealer, phase: this.phase,
-      settings: { ...this.settings }, locked: this.locked, now,
+      settings: { ...this.settings }, choices: this.choices, locked: this.locked, now,
       startedAt: this.startedAt + extra,
       elapsed: this.phase === 'lobby' ? 0 : (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt,
       gameEnd: this.gameEnd ? this.gameEnd + extra : 0, roundEnd: this.roundEnd ? this.roundEnd + extra : 0,

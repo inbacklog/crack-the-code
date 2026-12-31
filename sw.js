@@ -1,5 +1,5 @@
 const prefix = 'crack-the-code-'
-const cache = prefix + '2'
+const cache = prefix + '3'
 const files = [
   './',
   './index.html',
@@ -19,7 +19,9 @@ const files = [
 ]
 self.addEventListener('install', (event) =>
   event.waitUntil(
-    caches.open(cache).then((c) => c.addAll(files)).then(() => self.skipWaiting()),
+    caches.open(cache).then((c) => c.addAll(files.map((path) => new Request(path, { cache: 'reload' })))).then(
+      () => self.skipWaiting(),
+    ),
   ))
 self.addEventListener('activate', (event) =>
   event.waitUntil(
@@ -36,7 +38,7 @@ self.addEventListener('fetch', (event) => {
   const key = req.mode === 'navigate' ? new URL('./', self.registration.scope).href : req.url
   if (!files.some((s) => new URL(s, self.registration.scope).href === key)) return
   event.respondWith(
-    fetch(req).then((response) => {
+    fetch(req, { cache: 'no-cache' }).then((response) => {
       if (!response.ok) throw Error()
       return response
     }).catch(() => caches.open(cache).then((c) => c.match(key))),

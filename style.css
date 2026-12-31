@@ -693,6 +693,26 @@ dd {
   font-size: 25px;
   border-radius: 14px;
 }
+.pad.numeric {
+  max-width: calc(var(--keys) * 90px);
+  margin-inline: auto;
+  gap: 9px;
+}
+.swap-tip {
+  display: block;
+  margin-top: 16px;
+}
+.waiting-invite {
+  background: #101335;
+  padding: 10px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+.solo #submit {
+  position: sticky;
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
 .edit-tools {
   justify-content: space-between;
   margin-top: 12px;

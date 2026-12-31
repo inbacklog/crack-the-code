@@ -105,7 +105,7 @@ test('session replacement requires the private token and invalidates the old con
   assert.equal(fresh.view.players.length, 1);
 });
 
-async function table(t, settings) {
+async function table(t, settings, secret = '5832') {
   const dealer = player(t), a = player(t), b = player(t);
   dealer.create('Dealer');
   await until(() => dealer.view);
@@ -113,7 +113,7 @@ async function table(t, settings) {
   b.join(dealer.code, 'Bea');
   await until(() => a.view && b.view && dealer.view.players.length === 3);
   dealer.send({ type: 'settings', settings });
-  dealer.send({ type: 'start', secret: '5832' });
+  dealer.send({ type: 'start', secret });
   await until(() => [a, b, dealer].every(c => c.view.phase === 'playing'));
   return { dealer, a, b };
 }
@@ -121,6 +121,30 @@ async function table(t, settings) {
 function row(viewer, who) {
   return viewer.view.players.find(p => p.id === who.view.me);
 }
+
+test('only unique secret symbols reach guessers, invalid guesses cannot spend attempts', async t => {
+  const { dealer, a, b } = await table(t, { attempts: 1 }, '5115');
+  for (const guest of [a, b]) {
+    assert.equal(guest.view.choices, '15');
+    assert.equal(guest.view.secret, null);
+    assert.ok(guest.views.filter(v => v.phase === 'lobby').every(v => !v.choices));
+  }
+  // Bypass the UI with a syntactically valid four-digit guess containing a foreign digit.
+  a.send({ type: 'guess', guess: '5110' });
+  await until(() => a.errors.includes('badCode'));
+  dealer.send({ type: 'pause' });
+  await until(() => [a, b].every(c => c.view.phase === 'paused'));
+  assert.equal(a.view.choices, '15');
+  assert.equal(row(a, a).attempts, 0);
+  assert.equal(row(dealer, a).history.length, 0);
+  dealer.send({ type: 'resume' });
+  await until(() => a.view.phase === 'playing');
+  a.send({ type: 'guess', guess: '5115' });
+  await until(() => [a, b].every(c => c.view.phase === 'ended'));
+  assert.equal(row(a, a).attempts, 1);
+  assert.deepEqual(b.view.winners, [a.view.me]);
+  assert.ok(!b.view.choices);
+});
 
 test('private views, authoritative ordering, packet deduplication and same-room replay', async t => {
   const { dealer, a, b } = await table(t, { visibility: 'private', target: 2 });
@@ -130,18 +154,19 @@ test('private views, authoritative ordering, packet deduplication and same-room 
   assert.equal(dealer.view.secret, '5832');
   observer.send({ type: 'guess', guess: '5832' });
   await until(() => observer.errors.includes('forbidden'));
-  a.send({ type: 'guess', guess: '5124' });
+  a.send({ type: 'guess', guess: '5328' });
   // Replay exactly the same request, even though repeated guesses are allowed.
   a.socket.send(a.pending.get(a.seq));
   await until(() => row(dealer, a).attempts && row(a, a).attempts);
   assert.equal(row(a, a).latest, 1);
-  assert.equal(row(dealer, a).history[0].guess, '5124');
+  assert.equal(row(dealer, a).history[0].guess, '5328');
   for (const viewer of [a, b, observer]) {
+    assert.equal(viewer.view.choices, '2358');
     assert.ok(!JSON.stringify(viewer.views).includes('"5832"'));
     if (viewer !== a) {
       assert.equal(row(viewer, a).attempts, null);
       assert.equal(row(viewer, a).best, null);
-      assert.ok(!JSON.stringify(viewer.views).includes('"5124"'));
+      assert.ok(!JSON.stringify(viewer.views).includes('"5328"'));
     }
   }
   a.send({ type: 'guess', guess: '5832' });
@@ -178,10 +203,11 @@ test('sealed simultaneous rounds reveal both winners only after the last submiss
 
 test('reconnect before an acknowledgment cannot double count; stale round numbers are rejected', async t => {
   const { dealer, a } = await table(t, { mode: 'free' });
-  a.send({ type: 'guess', guess: '1234' });
+  a.send({ type: 'guess', guess: '2385' });
   // Simulate losing the connection before the ack can reach the client.
   a.lost(a.socket);
   await until(() => a.status === 'connected' && !a.pending.size && row(a, a).attempts);
+  assert.equal(a.view.choices, '2358');
   assert.equal(row(a, a).attempts, 1);
   a.send({ type: 'guess', guess: '5832', round: a.view.round + 1 });
   await until(() => a.errors.includes('notTurn'));
@@ -193,9 +219,14 @@ test('automatic dealer hides the secret even from host and ends the game on sche
   const { dealer, a, b } = await table(t, { auto: true, gameTime: 1 });
   assert.equal(dealer.view.dealer, null);
   assert.equal(row(dealer, dealer).canGuess, true);
-  for (const c of [dealer, a, b]) assert.equal(c.view.secret, null);
+  const choices = dealer.view.choices;
+  for (const c of [dealer, a, b]) {
+    assert.equal(c.view.secret, null);
+    assert.equal(c.view.choices, choices);
+  }
   await until(() => [dealer, a, b].every(c => c.view.phase === 'ended'));
   assert.match(dealer.view.secret, /^\d{4}$/);
+  assert.equal(choices, [...new Set(dealer.view.secret)].sort().join(''));
   assert.equal(a.view.secret, dealer.view.secret);
   assert.deepEqual(a.view.winners, []);
 });

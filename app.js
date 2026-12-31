@@ -164,14 +164,14 @@ function help() {
     how(),
     `<p>${
       t(
-        'The dealer sets a secret. Everyone else races to match it exactly. Each guess tells you only how many characters are in the right spot.',
-        'Ο dealer βάζει έναν μυστικό κωδικό. Όποιος τον βρει πρώτος κερδίζει. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
+        'The dealer sets a secret. Your keyboard shows only the characters in it, once each. Find their order. Each guess tells you how many characters are in the right spot.',
+        'Ο dealer βάζει έναν κωδικό. Στα πλήκτρα βλέπεις μόνο τους χαρακτήρες του, μία φορά τον καθένα. Βρες τη σειρά τους. Κάθε προσπάθεια δείχνει μόνο πόσοι είναι στη σωστή θέση.',
       )
     }</p>
   <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4)}
   <p>${t('Pick a guess to see its score.', 'Διάλεξε μια προσπάθεια για να δεις το σκορ.')}</p>
   <div class="row center">${
-      ['5124', '2385', '5831', '5832'].map((n) => btn('example', n, 'mini', `data-value="${n}"`)).join('')
+      ['2385', '5328', '5823', '5832'].map((n) => btn('example', n, 'mini', `data-value="${n}"`)).join('')
     }</div>
   <h2 id="example" aria-live="polite">… / 4</h2></div>
   <p>${
@@ -404,23 +404,24 @@ function lobby() {
       <p class="tiny">${
       t('Only the dealer should see this screen.', 'Μόνο ο dealer πρέπει να βλέπει αυτή την οθόνη.')
     }</p>
+      ${!local ? `<div id="invite-wait">${inviteWhileWaiting()}</div>` : ''}
       ${editor(true)}</section>`
   }
   return `<div class="layout">${roster()}<section class="pane setup">
     <h2>${t('Game', 'Παρτίδα')} ${view.game}</h2>
-    <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    ${btn('rules', icon('sliders') + settingsTitle(), 'big navy')}
     ${
     can
       ? primary(
         s.auto ? 'start' : 'prepare',
-        s.auto ? startTitle() : t('Set secret code', 'Βάλε κωδικό'),
+        s.auto ? startTitle() : t('Set code & start', 'Βάλε κωδικό και ξεκίνα'),
         s.auto ? 'play' : 'lock',
       )
       : `<p class="center">${t('Waiting for', 'Περιμένουμε τον παίκτη')} <b>${
         esc(byId(view.dealer || view.host)?.name)
       }</b>…</p>`
   }
+    ${btn('rules', icon('sliders') + settingsTitle(), 'big navy')}
+    <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
   </section></div>`
 }
 function slots(value, length, edit = false) {
@@ -438,11 +439,24 @@ function slots(value, length, edit = false) {
     })
   }</div>`
 }
+function inviteWhileWaiting() {
+  const ready = view.players.some((p) => p.online && !p.spectator && p.id !== view.dealer)
+  return ready
+    ? ''
+    : `<div class="line waiting-invite"><small>${
+      t('Invite a player to start.', 'Προσκάλεσε παίκτη για να ξεκινήσεις.')
+    }</small>${btn('copy', icon('copy', 16) + copyTitle(), 'mini')}</div>`
+}
+// Only the dealer composing a new secret ever uses the full configured alphabet.
+function availableKeys() {
+  return secretSetup ? alphabet(view.settings) : view.choices || ''
+}
 function editor(dealing) {
-  const s = view.settings, letters = alphabet(s)
-  const columns = s.pool === 'numbers'
-    ? 5
-    : letters.length <= 6
+  const s = view.settings, letters = availableKeys()
+  if (!letters) {
+    return `<p>${t('Refresh to load the new keyboard.', 'Ανανέωσε τη σελίδα για το νέο πληκτρολόγιο.')}</p>`
+  }
+  const columns = letters.length <= 5
     ? letters.length
     : letters.length <= 20
     ? Math.ceil(letters.length / 2)
@@ -450,14 +464,20 @@ function editor(dealing) {
     ? 8
     : 9
   return `<div id="editor">
-    <div class="ed-info">${esc(label(s.pool, t))} · ${
+    <div class="ed-info">${dealing ? esc(label(s.pool, t)) : t('Find the order', 'Βρες τη σειρά')} · ${
     s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')
   }</div>
     <div id="input">${slots(entry, s.length, true)}</div>
-    <div class="pad ${s.pool === 'numbers' ? 'numeric' : ''}" style="--keys:${columns}">${
+    <div class="pad ${letters.length <= 10 ? 'numeric' : ''}" style="--keys:${columns}">${
     [...letters].map((c) => btn('key', esc(c), 'key', `data-value="${esc(c)}"`)).join('')
   }</div>
-    <div class="row edit-tools">${dealing ? btn('random', icon('dice') + t('Random', 'Τυχαίος'), 'plain') : ''}
+    <div class="row edit-tools">${
+    dealing
+      ? btn('random', icon('dice') + t('Random', 'Τυχαίος'), 'plain')
+      : me().history.length
+      ? btn('retry', t('Last guess', 'Προηγούμενη'), 'plain')
+      : ''
+  }
     ${btn('reset', t('Clear', 'Καθαρισμός'), 'plain')}${
     tool('erase', 'clear', t('Backspace', 'Διαγραφή'))
   }</div>
@@ -468,6 +488,13 @@ function editor(dealing) {
       dealing ? 'play' : 'check',
       'id="submit"',
     )
+  }
+  ${
+    !dealing
+      ? `<small class="swap-tip">${
+        t('Tap two filled boxes to swap them.', 'Πάτησε δύο γεμάτα κουτάκια για να αλλάξουν θέση.')
+      }</small>`
+      : ''
   }
   </div>`
 }
@@ -480,7 +507,7 @@ function typeKey(key) {
     focusIndex = null
   } else {
     const c = normalize(key)
-    if (!c || c.length !== 1 || !alphabet(s).includes(c) || i >= s.length) return
+    if (!c || c.length !== 1 || !availableKeys().includes(c) || i >= s.length) return
     const next = entry.slice(0, i) + c + entry.slice(i + 1)
     if (!s.repeats && new Set(next).size !== next.length) return error('badCode')
     entry = next
@@ -490,6 +517,7 @@ function typeKey(key) {
 }
 function updateInput() {
   if (!$('#editor')) return
+  $('#toast').className = ''
   $('#input').innerHTML = slots(entry, view.settings.length, true)
   updateTime()
 }
@@ -517,7 +545,7 @@ function updateTime() {
   const submit = $('#submit')
   if (submit) {
     const wait = secretSetup ? 0 : Math.ceil((me().nextGuess - now) / 1000)
-    submit.disabled = !!pending || wait > 0 || !valid(entry, view.settings)
+    submit.disabled = !!pending || wait > 0 || !valid(entry, view.settings, availableKeys())
     if (wait > 0) submit.textContent = `${t('Wait', 'Αναμονή')} ${wait}s`
     else if (!submit.querySelector('svg')) submit.innerHTML = icon('check') + guessTitle()
   }
@@ -730,6 +758,7 @@ function receive(next) {
     next.step === view.step && !$('.banner') && $('#editor') &&
     self(view).canGuess && self(next).canGuess && self(view).attempts === self(next).attempts
   if (phaseChange || editorChanged) {
+    $('#toast').className = ''
     if (next.phase !== 'paused' && view?.phase !== 'paused') resetEntry()
     secretSetup = false
     dismiss()
@@ -749,7 +778,10 @@ function receive(next) {
     updateTime()
     return
   }
-  if (!local && !phaseChange && !editorChanged && secretSetup && !$('.banner')) return
+  if (!local && !phaseChange && !editorChanged && secretSetup && !$('.banner')) {
+    $('#invite-wait').innerHTML = inviteWhileWaiting()
+    return
+  }
   if (!local && first) {
     history.replaceState(null, '', inviteLink())
     if (me().avatar == null) net.send({ type: 'avatar', avatar: face })
@@ -919,7 +951,7 @@ document.addEventListener('keydown', (e) => {
     if (!e.repeat) submitCode()
   } else if (
     e.key === 'Backspace' ||
-    (e.key.length === 1 && alphabet(view.settings).includes(normalize(e.key)) && e.key !== ' ')
+    (e.key.length === 1 && availableKeys().includes(normalize(e.key)) && e.key !== ' ')
   ) {
     e.preventDefault()
     typeKey(e.key)
@@ -929,7 +961,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('paste', (e) => {
   if (!$('#editor') || dialog.open || pending) return
   const value = e.clipboardData.getData('text')
-  if (!valid(value, view.settings)) return error('badCode')
+  if (!valid(value, view.settings, availableKeys())) return error('badCode')
   entry = normalize(value)
   focusIndex = null
   updateInput()
@@ -1094,7 +1126,6 @@ document.addEventListener('click', async (e) => {
       send({ type: 'dealer', id: value })
       break
     case 'prepare':
-      if (!view.players.some((p) => p.online && !p.spectator && p.id !== view.dealer)) return error('notEnough')
       secretSetup = true
       if (local) handoff(true)
       else {
@@ -1120,10 +1151,25 @@ document.addEventListener('click', async (e) => {
     case 'erase':
       typeKey('Backspace')
       break
-    case 'slot':
-      focusIndex = Math.min(Number(value), entry.length)
+    case 'retry':
+      if (pending || secretSetup) break
+      entry = me().history.at(-1)?.guess ?? ''
+      focusIndex = null
       updateInput()
       break
+    case 'slot': {
+      if (pending) break
+      const i = Math.min(Number(value), entry.length)
+      if (!secretSetup && focusIndex !== null && focusIndex < entry.length && i < entry.length) {
+        const chars = [...entry]
+        chars[i] = entry[focusIndex]
+        chars[focusIndex] = entry[i]
+        entry = chars.join('')
+        focusIndex = null
+      } else focusIndex = i
+      updateInput()
+      break
+    }
     case 'mask':
       blind = !blind
       updateInput()

@@ -30,8 +30,11 @@ try {
   dealer.send({ type: 'start', secret: '5832' })
   await waitFor(() => seats.every((s) => s.view.phase === 'playing'))
   const others = seats.slice(1)
-  for (const s of others) assert.equal(s.view.secret, null)
-  for (const s of others.slice(0, -1)) s.send({ type: 'guess', guess: '5124' })
+  for (const s of others) {
+    assert.equal(s.view.secret, null)
+    assert.equal(s.view.choices, '2358')
+  }
+  for (const s of others.slice(0, -1)) s.send({ type: 'guess', guess: '5328' })
   await waitFor(() => dealer.view.players.filter((p) => p.submitted).length === 30)
   const last = others.at(-1)
   assert.ok(last.view.players.every((p) => !p.history.length))

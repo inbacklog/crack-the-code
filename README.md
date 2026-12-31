@@ -2,16 +2,18 @@
 
 [**Play in your browser**](https://inbacklog.github.io/crack-the-code/) · English and Greek · 2–32 players · No account or installation
 
-One player sets a secret. Everyone else races to find it. The only clue after a guess is **how many characters are exactly in place**. For a secret of `5832`, guessing `5124` scores **1/4**, `5831` scores **3/4**, and `2385` scores **0/4** even though it contains all four digits.
+One player sets a secret. Everyone else races to find its order. For a secret of `5832`, players get exactly four keys, `2`, `3`, `5` and `8`. The only clue after a guess is **how many characters are exactly in place**. Guessing `5328` scores **1/4**, `5823` scores **2/4**, and `2385` scores **0/4**.
 
 ## Start a game
 
 1. Create a room with a nickname and choose one of 12 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. Choose the alphabet, length, number of wins needed and how the dealer changes. For a quick first game, try four digits and free-for-all.
-3. Check who is ready, then enter a secret or generate one and start. Choose a computer dealer if everyone wants to guess.
+3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over.
 
 **Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 12 avatar και στείλε στην παρέα τον σύνδεσμο ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+
+Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Αν βάλεις `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Αν βάλεις `5115`, θα δει μόνο το `1` και το `5`. Ο κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
 
 ## Rules
 
@@ -23,6 +25,7 @@ One player sets a secret. Everyone else races to find it. The only clue after a 
 | Survival | The final allowed guess can still win. A miss on that guess eliminates the player. The default is six attempts. |
 
 - **Codes** contain 2–10 characters from digits, English, Greek, English plus digits, or a custom pool. Leading zeroes count. Input is uppercased and accents are removed. Repeated characters within a code and resubmitting a previous guess are separate settings.
+- **Player keyboards** show each distinct character of the current secret once, in the configured alphabet order. The server checks typing, paste and direct submissions against the same set. With repeats on, each key can be used any number of times. No occurrence counts are sent. Tap **Last guess** to reuse a guess, then tap two filled boxes to swap them.
 - **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
 - **Roles** stay separate. The host can lock the room, remove players and control admission. Ready status is advisory. The host or dealer can edit rules in the lobby, pause, resume or end play. The human dealer starts the game and cannot change the active secret. Keep the same dealer, rotate in order, choose the winner or pick randomly. You can also transfer the role in the lobby.
