@@ -98,8 +98,8 @@ try {
   for (const [file, hash] of [
     ['buymeacoffee-qr.png','1bc5e0e77c26e387af9d19fa18cef0931929a97537b1aa5aab420382d90f7774'],
     ['wallet-of-satoshi-qr.png','51c5387e6b1f9fd7d6448fcc107e46ff2e65613d01a0303000ad29b0ea6a5daf'],
-    ['bitcoin-onchain-qr.png','4c104e5691188052c2a8aac28a7441a5c5f828a3c2c7fb2cb6fa425b4f4d132b'],
-    ['usdb-spark-qr.png','3cb87fe33171c408912cefce5de496654e2908ff62faf2daab0a73fe9990f63c'],
+    ['bitcoin-onchain-qr.png','136d93678953545a1dd460eb9f9746419ab85349ad11a0120033cd4bad9b88f0'],
+    ['usdb-spark-qr.png','d816f56e8c79d7d823041f4d2d3a0d40065729e941a1d9b28393c9b71dbb3f2d'],
   ]) {
     const bytes = await (await host.request.get(new URL('assets/' + file, base).href)).body()
     assert.equal(createHash('sha256').update(bytes).digest('hex'),hash)
