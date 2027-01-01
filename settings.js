@@ -22,7 +22,7 @@ const names = {
   winner: ['Winner', 'Ο νικητής'],
   random: ['Random', 'Στην τύχη'],
   false: ['Player', 'Παίκτης'],
-  true: ['Computer', 'Υπολογιστής'],
+  true: ['Automatic', 'Αυτόματος'],
   public: ['Public', 'Δημόσια'],
   semi: ['Scores only', 'Μόνο σκορ'],
   private: ['Private', 'Ιδιωτικά']
@@ -58,8 +58,8 @@ const ruleHelp = {
     'Διάλεξε μία νίκη για μία παρτίδα ή περισσότερες για σειρά. Οι συνολικοί πόντοι παραμένουν όταν τελειώσει η σειρά.',
   ],
   auto: [
-    'A player can enter or generate the secret and watch others guess. Pick Computer for everyone to compete.',
-    'Ένας παίκτης φτιάχνει ή κληρώνει τον κωδικό και παρακολουθεί τις προσπάθειες. Με υπολογιστή παίζουν όλοι.',
+    'Choose Automatic so everyone can guess, including the host. A player acting as dealer knows the secret and sits out.',
+    'Διάλεξε «Αυτόματος» για να μαντεύουν όλοι, μαζί και ο οικοδεσπότης. Όταν ο dealer είναι παίκτης, γνωρίζει τον κωδικό και δεν μαντεύει.',
   ],
   rotation: [
     'Keep the current dealer or pass the role to the next player, a winner or a randomly chosen player.',
@@ -225,10 +225,10 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
         'Παίζουν όλοι. Για τουρνουά ή πρόκληση χρειάζεται παίκτης ως dealer.')}
       ${select('visibility', t('What other players see', 'Τι βλέπουν οι άλλοι'), ['public', 'semi', 'private'])}
       ${hint('public', 'Everyone sees all guesses and scores.', 'Όλοι βλέπουν όλες τις προσπάθειες και τα σκορ.')}
-      ${hint('semi', 'Others see your scores and attempt count. Only the dealer sees your guesses.',
-        'Οι άλλοι βλέπουν το σκορ και το πλήθος προσπαθειών σου. Μόνο ο dealer βλέπει τι δοκίμασες.')}
-      ${hint('private', 'Only you and the dealer see your results until the end.',
-        'Μέχρι το τέλος, μόνο εσύ και ο dealer βλέπετε τα αποτελέσματά σου.')}
+      ${hint('semi', 'Others see scores and attempt counts. Only a human dealer can see your guesses.',
+        'Οι άλλοι βλέπουν το σκορ και το πλήθος προσπαθειών σου. Αν ένας παίκτης είναι dealer, βλέπει και τους συνδυασμούς σου.')}
+      ${hint('private', 'Results stay private until the end, except for a human dealer.',
+        'Μέχρι τη λήξη τα αποτελέσματά σου είναι ιδιωτικά. Αν ένας παίκτης είναι dealer, τα βλέπει κι εκείνος.')}
       ${toggle('revealHistory', t('Share all guesses after the game', 'Εμφάνιση όλων των συνδυασμών στη λήξη'))}
     </div>
     <div class="rule-grid extras">
@@ -486,7 +486,7 @@ export function bindSettings(form, t = en => en) {
     const preset = button.dataset.preset
     const speed = preset === 'speed', cycle = preset === 'tournament'
     const values = {
-      length: 4, pool: 'numbers', difficulty: 'easy', auto: speed, rotation: 'next',
+      length: 4, pool: 'numbers', difficulty: 'easy', auto: speed || (!cycle && auto.value === 'true'), rotation: 'next',
       target: speed ? 1 : defaults.target,
       mode: speed ? (rules.hasAttribute('data-local') ? 'turn' : 'free') : 'round',
       tournament: cycle, dealerChallenge: false, surprise: false,

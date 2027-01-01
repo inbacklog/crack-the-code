@@ -1,5 +1,5 @@
 // Optional mobile Pass & Play regression. The first visit installs the service
-// worker. Reload and play both games without reconnecting to the network.
+// worker. Reload and play without reconnecting to the network.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -309,6 +309,44 @@ try {
   await tap('night-image')
   await page.waitForFunction(()=>document.querySelector('.results-preview img')?.naturalWidth===1080)
   await tap('close')
+
+  // With a computer dealer all three seats play. Try both possible orders
+  // before the last handoff so a winning guess must stay sealed.
+  await tap('again')
+  const automatic = find('[data-act=auto-dealer]')
+  assert.equal(await automatic.getAttribute('aria-checked'), 'false')
+  await tap('auto-dealer')
+  assert.equal(await automatic.getAttribute('aria-checked'), 'true')
+  await tap('rules')
+  await rule('length').selectOption('2')
+  await rule('repeats').uncheck()
+  await find('#rules button[type="submit"]').tap()
+  await tap('start')
+  let guesses
+  for (const [i, name] of names.entries()) {
+    await handoff(name)
+    await find('#editor').waitFor()
+    if (i === 0) {
+      const digits = await find('.pad .key').allTextContents()
+      assert.equal(new Set(digits).size, 2)
+      guesses = [digits.join(''), digits.reverse().join('')]
+    }
+    assert.equal(await find('#history .record').count(), 0)
+    await keys(guesses[i % 2])
+    await tap('guess')
+    if (i < 2) {
+      assert.equal(await find('.play h2').innerText(), 'Η προσπάθεια καταχωρίστηκε')
+      assert.equal(await find('#round-progress .sent').count(), i + 1)
+      assert.equal(await find('.reveal, #history .winning').count(), 0)
+      assert.equal(await compact('#history .record b'), guesses[i % 2])
+      assert.equal(await compact('#history .record strong'), '…')
+      await tap('pass')
+    }
+  }
+  const secret = await compact('.reveal .slots')
+  assert.ok(guesses.includes(secret))
+  assert.match(await find('.reveal h2').innerText(), secret === guesses[0] ? /Μαρία, Έλλη!/ : /Νίκος/)
+  console.log('Passed offline automatic dealer with three seats and sealed results')
   assert.equal(await page.evaluate(() => navigator.onLine), false)
   assert.deepEqual(errors, [])
   console.log(

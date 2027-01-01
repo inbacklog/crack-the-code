@@ -2,7 +2,7 @@
 
 [**Play in your browser**](https://inbacklog.github.io/crack-the-code/) · English and Greek · Solo or 2–32 players · No account or installation
 
-One player sets a secret. Everyone else races to find its order. On **Easy**, the default, a secret of `5832` gives players four keys, `2`, `3`, `5` and `8`. The only clue after a guess is **how many characters are exactly in place**. Guessing `5328` scores **1/4**, `5823` scores **2/4**, and `2385` scores **0/4**.
+A player or the game sets a secret. On **Easy**, the default, a secret of `5832` gives players four keys, `2`, `3`, `5` and `8`. The only clue after a guess is **how many characters are exactly in place**. Guessing `5328` scores **1/4**, `5823` scores **2/4**, and `2385` scores **0/4**.
 
 ## Start a game
 
@@ -12,12 +12,14 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 
 1. Pick a nickname or tap the dice for a suggestion like **Agent Feta**. Tap your portrait to pick one of 28 avatars or let the mystery button reveal one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
-3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
+3. For everyone to guess, turn on **Automatic dealer** in the lobby and tap **Start game**. The host plays in every round too. Online the server keeps the secret until the reveal. Rematches keep this choice and generate a new puzzle. For a human dealer, leave the switch off and choose **Set code & start**. Tournament and Dealer Challenge require a human dealer.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
 **Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 28 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
 Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Μόλις τελειώσει η αντίστροφη μέτρηση, ανοίγουν τα πληκτρολόγια όλων. Στην **Εύκολη** δυσκολία με κωδικό `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Με `5115` θα δει μόνο το `1` και το `5`. Η **Μέτρια** προσθέτει έως 2 τυχαία πλήκτρα και η **Δύσκολη** έως 5. Στη ρύθμιση **Για ειδικούς** εμφανίζονται όλα τα πλήκτρα. Κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
+
+Για να παίξετε όλοι, ενεργοποίησε τον **Αυτόματο dealer** στο δωμάτιο και πάτα **Έναρξη παρτίδας**. Ο δημιουργός μαντεύει σε κάθε γύρο μαζί με την παρέα. Online ο κωδικός μένει στον server μέχρι τη λήξη. Στη ρεβάνς το παιχνίδι επιλέγει ξανά κωδικό. Η επιλογή λειτουργεί και **Στην ίδια συσκευή**. Το τουρνουά και η πρόκληση για τον dealer χρειάζονται παίκτη ως dealer.
 
 Στα νέα δωμάτια παίζετε **Με γύρους**, χωρίς χρονικό όριο, με στόχο τις 3 νίκες και αλλαγή dealer μετά από κάθε παρτίδα. Το ✓ στο avatar δείχνει ποιος έχει υποβάλει προσπάθεια. Όταν παίξουν όλοι οι συνδεδεμένοι παίκτες, βλέπετε μαζί τα σκορ. Οι προσπάθειες μένουν κρυφές από τους άλλους παίκτες. Όλοι όσοι βρουν τη λύση στον ίδιο γύρο παίρνουν από έναν πόντο.
 
@@ -180,6 +182,8 @@ Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, a
 Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits and locks, shared wins and bilingual room chat in three separate browser profiles.
 
 Run `node tests/night.mjs` for a complete two-game series with a spectator, reversible voting, reconnection, new illustrated avatars, shared crowns, individual awards and recap image export in Greek and English.
+
+Run `node tests/auto.mjs` to verify the automatic dealer in three browser sessions, hidden secrets, simultaneous rounds, shared wins, rematch and return to a human dealer.
 
 Run `node tests/fun.mjs` to check nickname dice, mystery avatars, three-person Emoji Party, private near misses after a sealed round, optional vault sound and local champion history across reloads and deletion.
 

@@ -59,6 +59,37 @@ try {
   }
   assert.deepEqual(faults, [])
   console.log('32/32 connections synchronized. All received one correct winner and consistent scores.')
+
+  // Let the same host guess last. With two distinct digits, half the room
+  // already has the right answer, yet nobody should receive a result early.
+  dealer.send({ type: 'again' })
+  await waitFor(() => seats.every(s => s.view.phase === 'lobby'))
+  dealer.send({ type: 'settings', settings: { auto: true, length: 2, repeats: false } })
+  await waitFor(() => seats.every(s => s.view.settings.auto && s.view.dealer === null))
+  dealer.send({ type: 'start' })
+  await waitFor(() => seats.every(s => s.view.players.find(p => p.id === s.view.me)?.canGuess))
+  const first = dealer.view.choices
+  assert.equal(first.length, 2)
+  const reverse = [...first].reverse().join('')
+  for (const [i, s] of others.entries()) s.send({ type: 'guess', guess: i % 2 ? first : reverse })
+  await waitFor(() => seats.every(s => s.view.roundProgress?.filter(p => p.submitted).length === 31))
+  for (const s of seats) {
+    assert.equal(s.view.roundProgress.length, 32)
+    assert.equal(s.view.secret, null)
+    assert.deepEqual(s.view.winners, [])
+    assert.ok(s.view.players.every(p => p.latest === null && p.history.every(g => g.score === null)))
+  }
+  assert.ok(dealer.view.players.every(p => p.history.length === 0))
+  dealer.send({ type: 'guess', guess: first })
+  await waitFor(() => seats.every(s => s.view.phase === 'ended'))
+  for (const s of seats) {
+    assert.equal(s.view.winners.length, 16)
+    assert.deepEqual(s.view.winners, dealer.view.winners)
+    assert.ok(s.view.players.every(p => p.attempts === 1))
+    assert.equal(s.view.winners.includes(dealer.view.me), s.view.secret === first)
+  }
+  assert.deepEqual(faults, [])
+  console.log('32/32 guessed with automatic dealer. Scores stayed sealed until the host played.')
 } finally {
   for (const seat of seats.reverse()) seat.close()
 }

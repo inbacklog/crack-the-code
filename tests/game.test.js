@@ -489,6 +489,99 @@ test('auto dealer ignores submitted secret and can include every human', () => {
   assert.deepEqual(g.winners, ['D'])
 })
 
+test('automatic round games wait for the host and all players through a rematch, never spectators', () => {
+  const players = ['D', 'A', 'B']
+  const g = create({ auto: true, mode: 'round', repeats: false, target: 2 }, players)
+  g.join('S', 'Watcher', true)
+  rejects(() => g.act('A', { type: 'start' }), 'forbidden')
+  g.act('D', { type: 'start' })
+  for (const game of [1, 2]) {
+    const secret = g.secret
+    // Non-repeating codes make every shifted guess a legal, certain miss.
+    const miss = secret.slice(1) + secret[0]
+    for (const round of [1, 2]) {
+      for (const id of [...players, 'S']) {
+        const view = g.view(id)
+        assert.equal(view.game, game)
+        assert.equal(view.round, round)
+        assert.equal(view.host, 'D')
+        assert.equal(view.dealer, null)
+        assert.equal(view.settings.auto, true)
+        assert.equal(view.secret, null)
+        assert.deepEqual(view.roundProgress, players.map(id => ({ id, submitted: false })))
+        assert.equal(row(g, id).canGuess, id !== 'S')
+      }
+      rejects(() => guess(g, 'S', miss), 'forbidden')
+      if (round === 1) {
+        guess(g, 'A', miss)
+        guess(g, 'B', miss)
+        assert.equal(g.round, 1)
+        assert.equal(row(g, 'D').canGuess, true)
+        assert.deepEqual(row(g, 'D', 'A').history, [])
+        guess(g, 'D', miss)
+        for (const id of players) assert.equal(row(g, id).latest, 0)
+      } else {
+        guess(g, 'D', secret)
+        rejects(() => guess(g, 'D', miss), 'submitted')
+        guess(g, 'A', miss)
+        assert.equal(g.phase, 'playing')
+        assert.equal(row(g, 'D').history.at(-1).score, null)
+        for (const id of [...players, 'S']) {
+          assert.equal(g.view(id).secret, null)
+          assert.deepEqual(g.view(id).winners, [])
+          if (id !== 'D') assert.deepEqual(row(g, id, 'D').history, [])
+        }
+        guess(g, 'B', miss)
+      }
+    }
+    assert.equal(g.phase, 'ended')
+    assert.deepEqual(g.winners, ['D'])
+    assert.deepEqual(g.champions, game === 2 ? ['D'] : [])
+    for (const id of [...players, 'S']) {
+      assert.equal(g.view(id).secret, secret)
+      assert.equal(row(g, id).attempts, id === 'S' ? 0 : 2)
+      assert.equal(row(g, id).games, id === 'S' ? 0 : game)
+    }
+    if (game === 1) {
+      rejects(() => g.act('A', { type: 'rematch', game }), 'forbidden')
+      g.act('D', { type: 'rematch', game })
+    }
+  }
+  g.act('D', { type: 'again' })
+  assert.equal(g.phase, 'lobby')
+  assert.equal(g.view('D').settings.auto, true)
+  assert.equal(g.view('D').secret, null)
+  assert.equal(row(g, 'D').points, 2)
+  assert.equal(row(g, 'D').wins, 0)
+})
+
+test('switching between a named dealer and the computer changes start and secret access only in the lobby', () => {
+  const g = create()
+  g.act('D', { type: 'dealer', id: 'B' })
+  g.act('D', { type: 'settings', settings: { auto: true } })
+  rejects(() => g.act('B', { type: 'start' }), 'forbidden')
+  g.act('D', { type: 'start' })
+  assert.equal(row(g, 'B').canGuess, true)
+  g.act('D', { type: 'pause' })
+  rejects(() => g.act('D', { type: 'settings', settings: { auto: false } }), 'forbidden')
+  rejects(() => g.act('D', { type: 'dealer', id: 'D' }), 'forbidden')
+  for (const id of ['D', 'A', 'B']) assert.equal(g.view(id).secret, null)
+  g.act('D', { type: 'resume' })
+  for (const id of ['D', 'A', 'B']) guess(g, id, g.secret)
+  assert.deepEqual(g.winners, ['D', 'A', 'B'])
+  g.act('D', { type: 'again' })
+  g.act('D', { type: 'settings', settings: { auto: false } })
+  assert.equal(g.dealer, 'B')
+  rejects(() => g.act('D', { type: 'start' }), 'forbidden')
+  g.act('B', { type: 'start', secret: '5832' })
+  assert.equal(g.view('B').secret, '5832')
+  assert.equal(row(g, 'B').canGuess, false)
+  for (const id of ['D', 'A']) {
+    assert.equal(g.view(id).secret, null)
+    assert.equal(row(g, id).canGuess, true)
+  }
+})
+
 for (const visibility of ['private', 'semi', 'public']) {
   test(visibility + ' filters views at source and reveals rankings on completion', () => {
     const g = go({ mode: 'free', visibility })

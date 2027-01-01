@@ -327,7 +327,7 @@ function home() {
     }</p>${btn('cancel', t('Cancel', 'Άκυρο'), 'mini')}</div>`
   } else if (offline) {
     body = `${back}<h2>${passTitle()}</h2>
-    <p>${t('Add everyone, including the dealer.', 'Πρόσθεσε όλους τους παίκτες, μαζί με τον dealer.')}</p>
+    <p>${t('Add all players. You can choose an automatic dealer next.', 'Πρόσθεσε όλους τους παίκτες. Μετά μπορείς να επιλέξεις αυτόματο dealer.')}</p>
     <div class="locals">${
       localNames.map((n, i) =>
         `<div class="row"><input autocomplete="off" data-person="${i}" value="${
@@ -481,13 +481,14 @@ function roster() {
     ${
     view.players.map((p) => {
       const dealer = p.id === view.dealer
+      const ready = p.online && (p.ready || local || (s.auto && p.id === view.host))
       const status = !p.online
         ? t('Offline', 'Εκτός')
         : p.spectator
         ? t('Spectator', 'Θεατής')
         : dealer
         ? 'Dealer'
-        : p.ready || local
+        : ready
         ? t('Ready', 'Έτοιμος')
         : t('Waiting', 'Αναμονή')
       const role = p.id === view.host
@@ -495,12 +496,12 @@ function roster() {
         : ''
       return `<div class="line person"><div class="row">${playerFace(p)}<div class="who"><b>${
         esc(p.name)
-      } ${role}${streak(p)}</b><small class="${dealer ? 'gold-text' : p.ready ? 'aqua' : ''}">${status} ${
+      } ${role}${streak(p)}</b><small class="${dealer ? 'gold-text' : ready ? 'aqua' : ''}">${status} ${
         p.points ? ' · ' + p.points + ' ' + t('pts', 'πτ.') : ''
       }</small></div></div>
         <div class="row">
         ${
-        admin() && !activeTournament() && !p.spectator && !dealer && p.online
+        admin() && !s.auto && !activeTournament() && !p.spectator && !dealer && p.online
           ? btn('dealer', t('Make dealer', 'Νέος dealer'), 'mini', `data-value="${esc(p.id)}"`)
           : ''
       }
@@ -522,6 +523,22 @@ function roster() {
   }
     </section>`
 }
+function dealerControl(s) {
+  if (activeTournament() || (!owner() && !s.auto)) return ''
+  const name = t('Automatic dealer', 'Αυτόματος dealer')
+  const hint = s.auto
+    ? t('Everyone plays. The game picks the code.', 'Παίζουν όλοι. Το παιχνίδι βάζει τον κωδικό.')
+    : t('Turn on to play along with your friends.', 'Άνοιξέ το για να παίζετε όλοι.')
+  const info = `${icon('robot', 28)}<span><b>${name}</b><small id="auto-hint">${hint}</small></span>`
+  if (!owner()) return `<div class="auto-info" role="status">${info}</div>`
+  return btn('auto-dealer', info + '<i aria-hidden="true"></i>', 'dealer-switch',
+    `role="switch" aria-checked="${s.auto}" aria-label="${name}" aria-describedby="auto-hint"`)
+}
+function setAutoDealer(enabled) {
+  // Only update the related rules. Leave the category, rotation, timers and scores alone.
+  const settings = enabled ? { auto: true, tournament: false, dealerChallenge: false } : { auto: false }
+  send({ type: 'settings', settings })
+}
 function lobby() {
   const s = view.settings, can = canStart()
   if (solo()) return soloLobby(s)
@@ -532,7 +549,7 @@ function lobby() {
     [t('Mode', 'Λειτουργία'), label(s.mode, t)],
     s.tournament ? [t('Tournament', 'Τουρνουά'), t('One deal each', 'Μία φορά dealer ο καθένας')] :
       [t('Wins needed', 'Στόχος νικών'), s.target],
-    [t('Next dealer', 'Επόμενος dealer'), s.auto ? t('Computer', 'Υπολογιστής') : label(s.rotation, t)],
+    ...(s.auto ? [] : [[t('Next dealer', 'Επόμενος dealer'), label(s.rotation, t)]]),
     [t('Visibility', 'Ορατότητα'), label(s.visibility, t)],
   ]
   if (secretSetup && can && !s.auto) {
@@ -550,6 +567,7 @@ function lobby() {
   }
   return `<div class="layout">${roster()}<section class="pane setup">
     <h2>${t('Game', 'Παρτίδα')} ${view.game}</h2>
+    ${dealerControl(s)}
     ${
     can
       ? primary(
@@ -1346,15 +1364,15 @@ function newLocal() {
   }
 }
 // Erase the previous player's screen before changing hands, including on timeout.
-function handoff(dealer = false) {
+function handoff(to = 'next') {
   const current = view.me
   const order = local.competitors.map((p) => p.id)
-  const index = order.indexOf(current) + 1
+  const index = to === 'first' ? 0 : order.indexOf(current) + 1
   const next = local.turn ||
     [...order.slice(index), ...order.slice(0, index)].find((id) =>
       local.view(id).players.find((p) => p.id === id)?.canGuess
     )
-  const id = dealer ? local.dealer : next
+  const id = to === 'dealer' ? local.dealer : next
   if (!id) return
   resetEntry()
   pass = { hidden: true }
@@ -1375,11 +1393,11 @@ function send(action) {
       : local.host
     local.act(actor, action)
     if (action.type === 'rematch' && !local.settings.auto) {
-      handoff(true)
+      handoff('dealer')
       secretSetup = true
       return true
     }
-    if ((action.type === 'start' || action.type === 'rematch') && !solo()) return handoff()
+    if ((action.type === 'start' || action.type === 'rematch') && !solo()) return handoff('first')
     if (action.type === 'guess') {
       resetEntry()
       if (!solo()) pass = { done: true }
@@ -1749,9 +1767,21 @@ document.addEventListener('click', async (e) => {
     case 'dealer':
       send({ type: 'dealer', id: value })
       break
+    case 'auto-dealer':
+      if (view.settings.tournament || view.settings.dealerChallenge) {
+        confirmAction('enable-auto', t(
+          'Tournament and Dealer Challenge need a human dealer. Turn them off and let everyone play?',
+          'Το τουρνουά και η πρόκληση χρειάζονται παίκτη ως dealer. Να απενεργοποιηθούν για να παίζετε όλοι;',
+        ))
+      } else setAutoDealer(!view.settings.auto)
+      break
+    case 'enable-auto':
+      dismiss()
+      setAutoDealer(true)
+      break
     case 'prepare':
       secretSetup = true
-      if (local) handoff(true)
+      if (local) handoff('dealer')
       else {
         render()
         globalThis.scrollTo(0, 0)
