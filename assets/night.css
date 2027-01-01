@@ -1,0 +1,179 @@
+.host-mark {
+  display: inline-flex;
+  color: var(--muted);
+  vertical-align: -2px;
+}
+.crowned {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+.gold-crown {
+  position: absolute;
+  width: 65%;
+  left: 3%;
+  top: -31%;
+  transform: rotate(-15deg);
+  filter: drop-shadow(0 1px 2px #1c1436a8);
+}
+.gold-crown svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.medalist .crowned { margin-top: 11px; }
+.podium .tier:only-child:has(.medalist:nth-child(2)) {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 6px 12px;
+}
+.tier:only-child:has(.medalist:nth-child(2)) .medalist { max-width: 43%; }
+.tier:only-child:has(.medalist:nth-child(2)) .step { flex: 0 0 70%; }
+.person:has(.crowned) { padding-top: 14px; }
+.spotlight {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  color: #ffe599;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+  margin: 12px auto;
+}
+.spotlight svg { color: var(--gold); }
+.prizes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 14px;
+}
+.prizes b { margin-right: 4px; color: var(--text); }
+.poll {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  margin-top: 16px;
+  padding: 10px 12px 13px;
+  background: #101337a8;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.poll::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--aqua) var(--votes), var(--line) var(--votes));
+}
+.poll b { color: var(--text); font-size: 17px; }
+.poll .mini { min-height: 38px; }
+.poll [aria-pressed=true] {
+  color: var(--aqua);
+  background: #194154;
+  border-color: #66e4dc80;
+}
+.night-link {
+  color: var(--gold);
+  border-color: #ffcf5366;
+  margin-top: 14px;
+}
+.night-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ffcf5357;
+  border-radius: 25px;
+  box-shadow: var(--shadow);
+  background: #171a41;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.starlight {
+  padding: 22px 14px 16px;
+  background:
+    radial-gradient(1.7px 1.7px at 14% 39%, #ffe8ac 95%, transparent),
+    radial-gradient(2px 2px at 87% 45%, #ffe8ac 90%, transparent),
+    radial-gradient(1.2px 1.2px at 75% 82%, #fff 90%, transparent),
+    radial-gradient(1.3px 1.3px at 23% 68%, #ffccee 90%, transparent),
+    radial-gradient(ellipse at 50% 62%, #67369a, #302263 52%, #171a41 85%);
+}
+.starlight h3 {
+  justify-content: center;
+  color: var(--gold);
+  font-size: clamp(20px, 5vw, 26px);
+  font-weight: 1000;
+}
+.starlight > span { color: #e8ddff; font-size: 14px; }
+.night-winners {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 32px 12px;
+  margin: 36px 0 6px;
+}
+.night-winners > div {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 46%;
+  min-width: 0;
+  line-height: 1.18;
+  font-size: 20px;
+  font-weight: 1000;
+}
+.night-winners > div:only-child { max-width: 100%; font-size: 25px; }
+.night-winners .avatar {
+  width: 66px;
+  height: 66px;
+  font-size: 39px;
+  box-shadow: 0 0 0 3px #241847,0 0 0 6px var(--gold),0 0 28px #ffae5299;
+}
+.night-winners .gold-crown {
+  width: 70%;
+  left: 15%;
+  top: -39%;
+  transform: rotate(-7deg);
+}
+.night-roll { padding: 0 clamp(12px,4vw,24px) 20px; }
+.night-roll > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0,1.45fr) minmax(0,1fr);
+  border-block-start: 1px solid var(--line);
+  padding-block: 13px;
+  gap: 10px;
+  text-align: left;
+}
+.night-roll span { font-size: 22px; }
+.night-roll b { font-size: 15px; }
+.night-roll small { display: block; font-size: 12px; }
+.night-roll strong { color: var(--aqua); text-align: right; font-size: 14px; }
+.night-roll .big { min-height: 46px; margin: 5px 0 0; font-size: 16px; }
+@media (max-width:760px) {
+  .with-night > .stack { display: contents; }
+  .with-night .night-card { order: 1; }
+  .with-night #history { order: 2; }
+  .with-night #board { order: 3; }
+  .with-night .night-stats { order: 4; }
+}
+@media (max-width:380px) {
+  .poll { padding-inline: 8px; justify-content: center; gap: 8px; }
+  .poll .mini { font-size: 12px; }
+  .night-roll > div { gap: 7px; }
+  .night-roll b { font-size: 14px; }
+}

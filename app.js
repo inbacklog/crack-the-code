@@ -1,7 +1,8 @@
 import { alphabet, Game, generate, normalize, reactions, valid } from './game.js'
 import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
 import { openNotes, clearNotes } from './assets/notes.js'
-import { resultsImage } from './assets/results.js'
+import { resultsImage, nightImage } from './assets/results.js'
+import { leaders, nightRows, funAwards, announcement } from './assets/night.js'
 import { openGuide } from './assets/guide.js'
 import { openInstall } from './assets/install.js'
 import { createChat } from './assets/chat.js'
@@ -63,6 +64,7 @@ const me = () => byId(view.me)
 const owner = () => !!local || view.me === view.host
 const admin = () => owner() || view.me === view.dealer
 const canStart = () => !!local || view.me === (view.dealer || view.host)
+let topIds = new Set()
 const faces = [...avatarEmoji, ...avatarNames]
 const artStart = faces.length - avatarNames.length
 let face = Number(read('avatar') ?? artStart + Math.floor(Math.random() * avatarNames.length))
@@ -350,8 +352,20 @@ function chooseAvatar(id) {
   )
 }
 
+function crowned(img) {
+  const label = t('Room leader', 'Πρώτη θέση στους πόντους δωματίου')
+  return `<span class="crowned">${img}<span class="gold-crown" role="img" ${title(label)}>
+    <svg viewBox="0 0 36 26" aria-hidden="true">
+      <path d="M6 22 2 6l10 5 6-9 6 9 10-5-4 16q-12-2-24 0Z" fill="#ffb528"
+        stroke="#251942" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M5 9l8 5 5-9 5 9 8-5-2 7H7Z" fill="#fff489"/>
+      <path d="M15 14l3-4 3 4-3 4Z" fill="#e84b78"/>
+      <path d="M8 19q10-2 20 0" fill="none" stroke="#fff195" stroke-width="2"/>
+    </svg></span></span>`
+}
 function playerFace(p) {
-  const img = avatar(p.name, p.avatar)
+  const portrait = avatar(p.name, p.avatar)
+  const img = topIds.has(p.id) ? crowned(portrait) : portrait
   return (local || p.id === view.me) && view.phase === 'lobby'
     ? btn(
       'avatar',
@@ -446,7 +460,7 @@ function roster() {
         ? t('Ready', 'Έτοιμος')
         : t('Waiting', 'Αναμονή')
       const role = p.id === view.host
-        ? `<span class="crown" title="${t('Host', 'Οικοδεσπότης')}">${icon('crown', 16)}</span>`
+        ? `<span class="host-mark" role="img" ${title(t('Host', 'Οικοδεσπότης'))}>${icon('house', 15)}</span>`
         : ''
       return `<div class="line person"><div class="row">${playerFace(p)}<div class="who"><b>${
         esc(p.name)
@@ -517,6 +531,7 @@ function lobby() {
       }</b>…</p>`
   }
     ${btn('rules', icon('sliders') + settingsTitle(), 'big navy')}
+    ${spotlight()}
     ${gameExtras()}
     ${tournamentPanel()}
     <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -686,6 +701,7 @@ function board() {
   return `<section class="pane" id="board"><h3>${icon('cup')}${
     view.phase === 'ended' ? t('Final rankings', 'Τελική κατάταξη') : t('Live scores', 'Ζωντανή βαθμολογία')
   }</h3>
+    ${view.phase === 'ended' ? '' : spotlight()}
     <div class="scorehead scores"><span>${t('Player', 'Παίκτης')}</span><span>${
     t('Tries', 'Φορές')
   }</span><span>${t('Last', 'Τώρα')}</span><span>${t('Best', 'Ρεκόρ')}</span><span>${
@@ -827,15 +843,16 @@ function honors(people) {
   return collected ? `<div class="honors">${collected}</div>` : ''
 }
 
-async function previewResults() {
-  modal(shareTitle(), `<div class="results-preview" aria-live="polite"><p>${t('Preparing image…', 'Δημιουργία εικόνας…')}</p></div>`)
+async function previewResults(night = false) {
+  const heading = night ? shareNightTitle() : shareTitle()
+  modal(heading, `<div class="results-preview" aria-live="polite"><p>${t('Preparing image…', 'Δημιουργία εικόνας…')}</p></div>`)
   const box = $('.results-preview')
   try {
-    const blob = await resultsImage(view, t)
+    const blob = night ? await nightImage(nightRows(view.players, t), t) : await resultsImage(view, t)
     if (!box.isConnected || !dialog.open) return
-    const name = 'crack-the-code-' + view.game + '.png'
+    const name = 'crack-the-code-' + (night ? 'night' : view.game) + '.png'
     resultURL = URL.createObjectURL(blob)
-    box.innerHTML = `<img src="${resultURL}" alt="${t('Final rankings', 'Τελική κατάταξη')}">
+    box.innerHTML = `<img src="${resultURL}" alt="${night ? nightTitle() : t('Final rankings', 'Τελική κατάταξη')}">
       <a class="big navy" href="${resultURL}" download="${name}">${t('Save image', 'Αποθήκευση εικόνας')}</a>`
     if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
       const file = new File([blob], name, {type: 'image/png'})
@@ -843,7 +860,7 @@ async function previewResults() {
       if (navigator.canShare(data)) {
         const share = document.createElement('button')
         share.className = 'big gold'
-        share.innerHTML = icon('share') + shareTitle()
+        share.innerHTML = icon('share') + heading
         share.onclick = async () => {
           try {
             await navigator.share(data)
@@ -859,6 +876,64 @@ async function previewResults() {
       box.textContent = t('Could not create image. Try again.', 'Η εικόνα δεν δημιουργήθηκε. Δοκίμασε ξανά.')
     }
   }
+}
+
+const nightTitle = () => t('Player of the night', 'Παίκτης της βραδιάς')
+const shareNightTitle = () => t('Share recap', 'Κοινοποίηση βραδιάς')
+const nightButton = () => topIds.size
+  ? btn('night', icon('crown',18) + nightTitle(), 'mini night-link') : ''
+
+function spotlight() {
+  if (solo()) return ''
+  const message = announcement(view, t)
+  return message ? `<div class="spotlight" role="status">${icon('spark',18)}<span>${esc(message)}</span></div>` : ''
+}
+
+function playfulTitles() {
+  if (solo()) return ''
+  const prizes = funAwards(view, t)
+  if (!prizes.length) return ''
+  return `<div class="prizes">${prizes.map(({title, people}) =>
+    `<div><b>${title}</b> <span>${people.map(p => esc(p.name)).join(', ')}</span></div>`
+  ).join('')}</div>`
+}
+
+function poll() {
+  if (local || !view.poll) return ''
+  const { yes, total } = view.poll
+  if (!total) return ''
+  const count = yes.length + '/' + total
+  const voted = yes.includes(view.me)
+  const names = yes.map(id => byId(id)?.name).filter(Boolean).join(', ')
+  const label = voted ? t('Undo vote', 'Αναίρεση') : t('Count me in', 'Θέλω ρεβάνς')
+  return `<div class="poll" style="--votes:${yes.length / total * 100}%">
+    <div role="status" title="${esc(names)}"><b>${count}</b>
+      ${t('for a rematch', 'υπέρ της ρεβάνς')}</div>
+    ${me().spectator ? '' : btn('vote', icon(voted ? 'check' : 'replay', 16) + label, 'mini',
+      `aria-pressed="${voted}" title="${voted ? t('Undo vote', 'Αναίρεση ψήφου') : label}"`)}
+    </div>`
+}
+
+function nightCard() {
+  if (!topIds.size) return ''
+  const [lead, ...rows] = nightRows(view.players, t)
+  const symbols = { brain:'🔎', fast:'⚡', defense:'🛡️', lucky:'🐰' }
+  return `<section class="night-card">
+    <div class="starlight">
+      <h3>${lead.title}</h3>
+      <div class="night-winners">${lead.people.map(p =>
+        `<div>${crowned(avatar(p.name,p.avatar))}<bdi>${esc(p.name)}</bdi></div>`
+      ).join('')}</div>
+      <span>${lead.value} · ${t('Room total', 'Σύνολο δωματίου')}</span>
+    </div>
+    <div class="night-roll">${rows.map(row =>
+      `<div data-record="${row.key}"><span aria-hidden="true">${symbols[row.key]}</span>
+        <div><b>${row.title}</b><small>${row.value}</small></div>
+        <strong>${row.people.map(p => esc(p.name)).join(', ')}</strong></div>`
+    ).join('')}
+      ${btn('night-image',icon('share',18) + shareNightTitle(),'big navy')}
+    </div>
+  </section>`
 }
 
 const statsTitle = () => t('Session stats', 'Στατιστικά παρέας')
@@ -1020,7 +1095,8 @@ function playing() {
 function ended() {
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   const rematch = admin() && !activeTournament()
-  return `<div class="layout"><div class="stack">
+  const final = !!(view.champions.length || view.tournament?.finished)
+  return `<div class="layout${final && topIds.size ? ' with-night' : ''}"><div class="stack">
     <section class="reveal pane center">${podium() || icon('unlock', 54)}
     <h2>${solo() ? (view.winners.length ? t('Code cracked!', 'Το βρήκες!') : t('Game over', 'Τέλος παρτίδας'))
       : view.winners.length ? names(view.winners) + '!' : t('No winner', 'Χωρίς νικητή')}</h2>
@@ -1029,11 +1105,12 @@ function ended() {
     ${tournamentPanel()}
     <p>${
     view.champions.length && view.settings.target > 1
-      ? t('Series won by ', 'Η σειρά ανήκει σε ') + names(view.champions)
+      ? t('Series won by ', 'Τίτλος σειράς · ') + names(view.champions)
       : t('The secret code', 'Ο μυστικός κωδικός')
   }</p>
     ${slots(view.secret, view.settings.length)}${timers()}
-    ${rematch ? primary('rematch', t('Rematch', 'Ρεβάνς'), 'replay') +
+    ${spotlight()}${playfulTitles()}${poll()}
+    ${rematch ? primary('rematch', !local && view.poll ? t('Start rematch', 'Ξεκίνα ρεβάνς') : t('Rematch', 'Ρεβάνς'), 'replay') +
       `<small class="rematch-hint">${view.settings.auto
         ? t('Same rules, fresh code.', 'Ίδιοι κανόνες, νέος κωδικός.')
         : t('Same rules. The next dealer picks a code.', 'Ίδιοι κανόνες. Ο dealer επιλέγει νέο κωδικό.')}</small>` : ''}
@@ -1051,9 +1128,10 @@ function ended() {
       : `<p>${t('Waiting for the next game…', 'Αναμονή για την επόμενη παρτίδα…')}</p>`
   }
     ${btn('results', icon('share', 17) + shareTitle(), 'mini share-results')}
+    ${final ? '' : nightButton()}
     ${view.settings.achievements ? btn('collection',icon('medal',17)+collectionTitle(),'mini share-results') : ''}
     ${reactionStrip()}</section>
-    ${historyPane()}</div><div class="stack">${board()}
+    ${historyPane()}</div><div class="stack">${final ? nightCard() : ''}${board()}
     <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}</section>
     </div></div>`
 }
@@ -1122,6 +1200,7 @@ function receive(next) {
   if (first || editorChanged || view.game !== next.game ||
       (phaseChange && !['paused','playing'].includes(next.phase))) drafts.clear()
   view = next
+  topIds = new Set(solo() ? [] : leaders(view.players).map(p => p.id))
   if (!drafts.has(next.me)) drafts.set(next.me, new Draft(next.settings.length, next.settings.repeats))
   draft = drafts.get(next.me)
   if (!local && phaseChange && next.phase === 'lobby' && next.rematch && next.dealer === next.me) secretSetup = true
@@ -1549,6 +1628,17 @@ document.addEventListener('click', async (e) => {
     case 'results':
       await previewResults()
       break
+    case 'night':
+      modal(t('Night recap', 'Ανασκόπηση βραδιάς'), nightCard())
+      break
+    case 'night-image':
+      await previewResults(true)
+      break
+    case 'vote':
+      if (!local && view.poll && !me().spectator) {
+        send({ type:'vote', game:view.game, yes:!view.poll.yes.includes(view.me) })
+      }
+      break
     case 'stop-tour':
       confirmAction('cancel-tour', t('End tournament and keep room points?', 'Λήξη τουρνουά με διατήρηση των πόντων δωματίου;'))
       break
@@ -1557,7 +1647,7 @@ document.addEventListener('click', async (e) => {
       send({ type: 'cancelTournament' })
       break
     case 'stats':
-      modal(statsTitle(), statsTable())
+      modal(statsTitle(), statsTable() + nightButton())
       break
     case 'react':
       if (Date.now() >= nextReaction && send({ type: 'react', emoji: value })) {

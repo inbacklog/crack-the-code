@@ -211,8 +211,11 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
       ${number('target', t('Wins to finish', 'Νίκες για τίτλο'), 1, 99)}
       ${hint('free', local ? 'Pass the device after each guess. First to crack the code wins.' : 'Everyone plays at once. First to crack the code wins.',
         local ? 'Δώσε τη συσκευή μετά από κάθε προσπάθεια. Ο πιο γρήγορος κερδίζει.' : 'Όλοι παίζουν ταυτόχρονα. Κερδίζει όποιος βρει πρώτος τον κωδικό.')}
-      ${hint('round', 'One guess each. Results appear together and more than one player can win.',
-        'Μία προσπάθεια ο καθένας. Τα αποτελέσματα βγαίνουν μαζί και επιτρέπονται ισοπαλίες.')}
+      ${hint('round', local
+        ? 'Pass the device after one guess each. Scores appear together. Ties are allowed.'
+        : 'Everyone plays at once, one guess each. Scores appear together. Ties are allowed.',
+        local ? 'Δώστε τη συσκευή στον επόμενο μετά από μία προσπάθεια. Τα σκορ βγαίνουν μαζί. Επιτρέπονται ισοπαλίες.'
+          : 'Παίζετε όλοι ταυτόχρονα, μία προσπάθεια ο καθένας. Τα σκορ βγαίνουν μαζί. Επιτρέπονται ισοπαλίες.')}
       ${hint('turn', 'Take turns making one guess each.', 'Ο καθένας κάνει μία προσπάθεια με τη σειρά του.')}
       ${hint('survival', 'Run out of guesses and you’re out. Set the limit below or keep the default of 6.',
         'Όποιος εξαντλήσει τις προσπάθειες βγαίνει εκτός. Το αρχικό όριο είναι 6 και αλλάζει παρακάτω.')}

@@ -10,12 +10,12 @@ Open **How to play** for illustrated examples, or try **Practice game** on the h
 
 For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
 
-1. Create a room with a nickname and choose one of 20 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+1. Create a room with a nickname and choose one of 28 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
 3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
-**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 20 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 28 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
 Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Μόλις τελειώσει η αντίστροφη μέτρηση, ανοίγουν τα πληκτρολόγια όλων. Στην **Εύκολη** δυσκολία με κωδικό `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Με `5115` θα δει μόνο το `1` και το `5`. Η **Μέτρια** προσθέτει έως 2 τυχαία πλήκτρα και η **Δύσκολη** έως 5. Στη ρύθμιση **Για ειδικούς** εμφανίζονται όλα τα πλήκτρα. Κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
 
@@ -38,6 +38,20 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 Στην αρχική οθόνη πάτα **Πώς παίζεται** για τον οδηγό, **Εξάσκηση** για μια δοκιμαστική παρτίδα με ζωάκια ή **Επιτεύγματα** για τη συλλογή τίτλων. Στις **Ρυθμίσεις παιχνιδιού** πάτα το **?** δίπλα σε κάθε επιλογή για επεξήγηση. Η **Αποθήκευση αγαπημένων** κρατά τους κανόνες στη συσκευή. Για να τους χρησιμοποιήσεις ξανά, πάτα **Φόρτωση** και μετά **Αποθήκευση**.
 
 Η **Ρεβάνς** διατηρεί τους κανόνες και τους πόντους στο ίδιο δωμάτιο. Με αυτόματο dealer ξεκινά αμέσως νέα παρτίδα. Με άνθρωπο ανοίγει η οθόνη κωδικού στον dealer που έχει σειρά. Από τις **Προτιμήσεις** επάνω δεξιά μπορείς να ενεργοποιήσεις τις ειδοποιήσεις σειράς ή να προσθέσεις το παιχνίδι στην αρχική οθόνη.
+
+Το στέμμα δείχνει ποιοι ισοβαθμούν στην πρώτη θέση με βάση τους συνολικούς πόντους του δωματίου. Το σπιτάκι ξεχωρίζει τον οικοδεσπότη. Μετά από νίκη, άνοιξε τον **Παίκτη της βραδιάς** από τα αποτελέσματα ή τα **Στατιστικά παρέας**. Η ανασκόπηση εμφανίζεται αυτόματα στο τέλος σειράς ή τουρνουά. Πάτα **Κοινοποίηση βραδιάς** για να αποθηκεύσεις ή να μοιραστείς την εικόνα με τους τίτλους.
+
+Για ψηφοφορία online πάτα **Θέλω ρεβάνς**. Η **Αναίρεση** αφαιρεί την ψήφο σου. Ακόμη κι αν όλοι ψηφίσουν ναι, ο οικοδεσπότης ή ο dealer αποφασίζει πότε θα πατήσει **Ξεκίνα ρεβάνς**.
+
+## Player of the night
+
+The crown follows the highest positive room point total across all series and tournaments. Tied players share it. The house identifies the host. A short announcement calls out ties and players one win away from the series title. It uses only room totals and series or tournament standings.
+
+Open **Player of the night** from the results or session stats after the first win. The recap appears automatically at the end of a series or tournament. It includes the current seats and preserves ties in every category. The detective has the lowest average number of attempts across solved games. Other records cover the fastest solution, the most first-guess wins and the most successful Dealer Challenge defenses. Empty categories stay hidden. Fun titles such as **Lucky bunny** and **One tiny step away** appear only after a game and give no extra points.
+
+**Share recap** previews a local PNG containing the public nicknames, portraits, titles and statistics. It excludes chat, guesses, codes and invites. New statistics count from this update onward in rooms created with an older release.
+
+Online players, including the host and dealer, can use **Count me in** and **Undo vote** after a game. Spectators can see the count. Only connected players count and reconnecting restores a vote. The host or dealer chooses **Start rematch**. Votes clear for the next game. During tournaments, voting waits until the schedule ends.
 
 ## Personal preferences
 
@@ -154,6 +168,8 @@ Run `node tests/offline.mjs` to check Solo, Greek mobile Pass & Play, private no
 Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, achievement collection, favorite rules, help buttons, turn alerts and rematches. Browser installation and notification permission are simulated so the test cannot install software or request real OS permissions.
 
 Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits and locks, shared wins and bilingual room chat in three separate browser profiles.
+
+Run `node tests/night.mjs` for a complete two-game series with a spectator, reversible voting, reconnection, new illustrated avatars, shared crowns, individual awards and recap image export in Greek and English.
 
 ## Credits
 

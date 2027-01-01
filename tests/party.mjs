@@ -74,6 +74,7 @@ try {
       await submit(c,'5328')
     } else await submit(a,'5832')
     await Promise.all(all.map(p=>p.locator('.reveal .award').first().waitFor()))
+    assert.equal(await b.locator('.poll').count(), i < 2 ? 0 : 1)
     assert.match(await b.locator('.reveal h2').innerText(),/Ήρα/)
     assert.equal(await a.locator('.tournament .tour-list b').first().innerText(), String(i+1))
     if (i===0) assert.match(await b.locator('.award').first().innerText(),/Φύλακας/)
@@ -86,6 +87,7 @@ try {
     }
   }
   await b.locator('.tournament .leaders').waitFor()
+  await b.locator('.night-card [data-record=defense]').filter({hasText:'Ήρα'}).waitFor()
   assert.match(await b.locator('.leaders').innerText(),/Ήρα/)
   assert.match(await b.locator('#board .streak').first().innerText(),/3/)
   await snap(b,'party-final')

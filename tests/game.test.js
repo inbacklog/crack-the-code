@@ -323,7 +323,11 @@ test('players and spectators can choose only their own avatar throughout the ses
   g.act('A', { type: 'avatar', avatar: 0, id: 'B' })
   assert.equal(row(g, 'B', 'A').avatar, 0)
   assert.equal(row(g, 'A', 'B').avatar, null)
-  for (const avatar of [-1, 20, 0.5, '2', null, {}, undefined]) {
+  for (let avatar = 20; avatar < 28; avatar++) {
+    g.act('B', { type: 'avatar', avatar })
+    assert.equal(row(g, 'D', 'B').avatar, avatar)
+  }
+  for (const avatar of [-1, 28, 0.5, '2', null, {}, undefined]) {
     rejects(() => g.act('A', { type: 'avatar', avatar }), 'invalid')
   }
   g.act('D', { type: 'start', secret: '5832' })
@@ -752,12 +756,13 @@ test('rank ties share places and all round winners rank first even with differen
   assert.equal(row(g, 'B').fastestSolve, 1030)
 })
 
+function restore(game) {
+  const saved = JSON.parse(JSON.stringify({ ...game, players: [...game.players] }))
+  return Object.assign(new Game(), saved, { players: new Map(saved.players) })
+}
+
 test('room JSON recovery preserves choices, clocks, reactions and pending solves', t => {
   const advance = fakeClock(t)
-  const restore = game => {
-    const saved = JSON.parse(JSON.stringify({ ...game, players: [...game.players] }))
-    return Object.assign(new Game(), saved, { players: new Map(saved.players) })
-  }
   const original = go({ mode: 'round', difficulty: 'hard' }, undefined, { countdownMs: 3000 })
   original.act('A', { type: 'react', emoji: reactions[0] })
   const replay = restore(original)
@@ -808,6 +813,103 @@ test('a solo player can solve pictures, replay, and never receives the answer in
     assert.equal(row(g,'D').points,i)
     g.act('D',{type:'again'})
   }
+})
+
+test('rematch votes are per seat, reversible, game-bound and never start a game', () => {
+  const g = go({visibility:'private'})
+  g.join('S', 'Observer', true)
+  const vote = {type:'vote', game:1, yes:true}
+  assert.equal(g.view('A').poll, null)
+  rejects(() => g.act('D', vote), 'forbidden')
+  guess(g, 'A', '5832')
+  guess(g, 'B', '5832')
+  assert.deepEqual(g.view('S').poll, {yes:[], total:3})
+  rejects(() => g.act('S', vote), 'forbidden')
+  rejects(() => g.act('B', {...vote, yes:1}), 'invalid')
+  rejects(() => g.act('B', {...vote, game:undefined}), 'forbidden')
+  g.act('A', {...vote, id:'B'})
+  const version = g.version
+  g.act('A', vote)
+  assert.equal(g.version, version)
+  assert.deepEqual(g.view('B').poll, {yes:['A'], total:3})
+  g.act('A', {...vote, yes:false})
+  assert.deepEqual(g.view('A').poll, {yes:[], total:3})
+  for (const id of ['A','B','D']) g.act(id, vote)
+  assert.deepEqual(g.view('S').poll, {yes:['D','A','B'], total:3})
+  assert.equal(g.phase, 'ended')
+  rejects(() => g.act('B', {type:'rematch', game:1}), 'forbidden')
+  g.act('D', {type:'rematch', game:1})
+  assert.equal(g.view('A').poll, null)
+  g.act('A', {type:'start', secret:'2345'})
+  g.act('A', {type:'end'})
+  rejects(() => g.act('D', vote), 'forbidden')
+  assert.deepEqual(g.view('B').poll, {yes:[], total:3})
+})
+
+test('votes count online members and survive reconnection and room recovery', () => {
+  const g = go()
+  g.act('D', {type:'end'})
+  const vote = {type:'vote', game:1, yes:true}
+  g.act('A', vote)
+  g.disconnect('A')
+  rejects(() => g.act('A', vote), 'forbidden')
+  assert.deepEqual(g.view('D').poll, {yes:[], total:2})
+  const recovered = restore(g)
+  recovered.reconnect('A')
+  assert.deepEqual(recovered.view('D').poll, {yes:['A'], total:3})
+  recovered.leave('A')
+  recovered.join('C', 'Newcomer')
+  assert.deepEqual(recovered.view('C').poll, {yes:[], total:3})
+})
+
+test('night totals cover shared solves and dealer wins, preserving privacy and counting only winning attempts', () => {
+  const g = go({rotation:'stay', visibility:'private', dealerChallenge:true, attempts:2, target:1})
+  g.join('S', 'Spectator', true)
+  const stats = id => {
+    const p = row(g,'S',id)
+    return [p.solveWins, p.solveTries, p.firstTryWins, p.dealerWins, p.points]
+  }
+  guess(g,'A','5832')
+  assert.deepEqual(stats('A'), [0,0,0,0,0])
+  assert.equal(row(g,'S','A').fastestSolve, null)
+  assert.equal(row(g,'S','A').attempts, null)
+  guess(g,'B','5832')
+  for (const id of ['A','B']) assert.deepEqual(stats(id), [1,1,1,0,1])
+  for (const solves of [true,false]) {
+    g.act('D', {type:'again'})
+    g.act('D', {type:'start', secret:'5832'})
+    guess(g,'A','2385')
+    guess(g,'B','2385')
+    guess(g,'A',solves ? '5832' : '2358')
+    guess(g,'B','2358')
+  }
+  assert.deepEqual(stats('A'), [2,3,1,0,2])
+  assert.deepEqual(stats('B'), [1,1,1,0,1])
+  assert.deepEqual(stats('D'), [0,0,0,1,1])
+  assert.deepEqual(stats('S'), [0,0,0,0,0])
+  assert.deepEqual(restore(g).view('S').players, g.view('S').players)
+})
+
+test('older room snapshots initialize missing night stats without fabricating past wins', () => {
+  const g = go({dealerChallenge:true, attempts:1, rotation:'stay'})
+  for (const p of g.players.values()) {
+    for (const key of ['solveTries','solveWins','firstTryWins','dealerWins','rematchVote']) delete p[key]
+    p.points = 3
+  }
+  const old = restore(g)
+  for (const p of old.view('A').players) {
+    assert.deepEqual([p.firstTryWins,p.dealerWins,p.solveWins,p.solveTries], [0,0,0,0])
+  }
+  guess(old,'A','5832')
+  guess(old,'B','2385')
+  const a = row(old,'B','A')
+  assert.deepEqual([a.firstTryWins,a.solveWins,a.solveTries,a.points], [1,1,1,4])
+  assert.deepEqual(old.view('B').poll, {yes:[], total:3})
+  old.act('D',{type:'again'})
+  old.act('D',{type:'start',secret:'5832'})
+  guess(old,'A','2385')
+  guess(old,'B','2385')
+  assert.equal(row(old,'A','D').dealerWins,1)
 })
 
 test('a rematch keeps rules and points and only invites the rotated dealer to enter a fresh secret', () => {
@@ -899,6 +1001,8 @@ test('one tournament cycle with non-host dealer, locked rules, tied leaders and 
     assert.deepEqual(g.champions, [])
     assert.equal(g.phase, 'ended')
     if (index === 2) break
+    assert.equal(g.view('A').poll, null)
+    rejects(() => g.act('A', {type:'vote', game:g.game, yes:true}), 'forbidden')
     g.act('D', {type: 'again'})
     rejects(() => g.join('C', 'Chris'), 'inProgress')
     rejects(() => g.act('D', {type: 'dealer', id: 'B'}), 'forbidden')
@@ -907,6 +1011,8 @@ test('one tournament cycle with non-host dealer, locked rules, tied leaders and 
   assert.deepEqual(g.tournament.leaders, ['B','D','A'])
   assert.deepEqual(g.tournament.scores, {B:2, D:2, A:2})
   assert.equal(g.tournament.finished, true)
+  g.act('A', {type:'vote', game:g.game, yes:true})
+  assert.deepEqual(g.view('D').poll, {yes:['A'], total:3})
   g.act('D', {type: 'again'})
   assert.equal(g.tournament, null)
   assert.equal(g.dealer, 'B')
@@ -940,6 +1046,7 @@ test('quitting cancels the tournament and cannot give a dealer a free point', ()
   g.leave('B')
   assert.equal(g.phase, 'ended')
   assert.equal(g.tournament.cancelled, true)
+  assert.deepEqual(g.view('D').poll, {yes:[], total:2})
   assert.deepEqual(g.winners, [])
   g.act('D',{type:'again'})
   assert.equal(g.settings.tournament, false)

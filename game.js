@@ -118,6 +118,7 @@ function resetPlayer(p) {
   p.pending = null
   p.nextGuess = 0
   p.played = false
+  p.rematchVote = false
 }
 
 export class Game {
@@ -160,6 +161,7 @@ export class Game {
 
   get dealer() { return this.settings.auto ? null : this.chosen }
   get inTournament() { return this.tournament && !this.tournament.finished && !this.tournament.cancelled }
+  get pollOpen() { return this.phase === 'ended' && !this.inTournament }
   get limit() { return this.settings.attempts || (this.settings.mode === 'survival' ? 6 : 0) }
   get members() { return [...this.players.values()].filter(p => !p.spectator) }
   get competitors() { return this.members.filter(p => p.id !== this.dealer) }
@@ -186,6 +188,7 @@ export class Game {
     const p = {
       id, name, avatar: null, online: true, spectator, ready: false, order: ++this.sequence,
       wins: 0, points: 0, games: 0, totalGuesses: 0, fastestSolve: null, lastReactionAt: null,
+      firstTryWins: 0, dealerWins: 0, solveWins: 0, solveTries: 0,
       streak: 0, bestStreak: 0, badges: []
     }
     resetPlayer(p)
@@ -249,8 +252,15 @@ export class Game {
         this.reaction = { id, emoji: action.emoji, at: now }
         break
       case 'avatar':
-        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 20)
+        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 28)
         p.avatar = action.avatar
+        break
+      case 'vote':
+        // A vote signals interest. Only an admin may actually start a rematch.
+        check(this.pollOpen && action.game === this.game, 'forbidden')
+        check(typeof action.yes === 'boolean')
+        if (!!p.rematchVote === action.yes) return
+        p.rematchVote = action.yes
         break
       case 'ready':
         check(lobby && typeof action.ready === 'boolean')
@@ -471,11 +481,19 @@ export class Game {
       p.games++
       p.totalGuesses += p.history.length
       const last = p.history.at(-1)
-      if (last?.winning) p.fastestSolve = Math.min(p.fastestSolve ?? Infinity, last.elapsed)
+      if (last?.winning) {
+        p.fastestSolve = Math.min(p.fastestSolve ?? Infinity, last.elapsed)
+        // Older room snapshots lack these counters. Only solved games count
+        // towards the average number of guesses needed to crack a code.
+        p.solveWins = (p.solveWins ?? 0) + 1
+        p.solveTries = (p.solveTries ?? 0) + p.history.length
+        if (p.history.length === 1) p.firstTryWins = (p.firstTryWins ?? 0) + 1
+      }
     }
     for (const id of this.winners) {
       const p = this.players.get(id)
       p.points++
+      if (this.dealerWin) p.dealerWins = (p.dealerWins ?? 0) + 1
       if (!this.tournament && ++p.wins >= this.settings.target) this.champions.push(id)
     }
     if (this.winners.length || limitReached) {
@@ -629,6 +647,9 @@ export class Game {
       ? this.competitors.filter(p => !this.exhausted(p) && (p.online || p.pending))
         .map(p => ({ id: p.id, submitted: !!p.pending }))
       : null
+    // Keep an offline player's preference in their seat for reconnection,
+    // but count only the people currently present in this room.
+    const voters = this.pollOpen ? this.members.filter(p => p.online) : null
     const players = [...this.players.values()].map(p => {
       const own = id === p.id
       const visible = own || !hidden
@@ -649,6 +670,8 @@ export class Game {
       return {
         id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
+        firstTryWins: p.firstTryWins ?? 0, dealerWins: p.dealerWins ?? 0,
+        solveWins: p.solveWins ?? 0, solveTries: p.solveTries ?? 0,
         streak: this.settings.streaks ? p.streak || 0 : 0,
         bestStreak: this.settings.streaks ? p.bestStreak || 0 : 0,
         badges: this.settings.achievements ? [...(p.badges || [])] : [],
@@ -667,6 +690,7 @@ export class Game {
     return {
       me: id, host: this.host, dealer: this.dealer, phase: this.phase,
       rematch: !!this.rematch && id === this.dealer,
+      poll: voters ? { yes: voters.filter(p => p.rematchVote).map(p => p.id), total: voters.length } : null,
       tournament: this.tournament ? structuredClone(this.tournament) : null,
       dealerWin: !!this.dealerWin, awards: ended ? structuredClone(this.awards || []) : [],
       manual: this.manual ? { ...this.manual } : null,

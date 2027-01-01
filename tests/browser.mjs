@@ -233,9 +233,9 @@ try {
   await host.page.goto(base.href)
   await host.page.locator('#nick').fill(host.name)
   await host.click('avatar')
-  assert.equal(await host.page.locator('.faces .avatar-art').count(), 8)
+  assert.equal(await host.page.locator('.faces .avatar-art').count(), 16)
   await fit(host, 'avatars')
-  await host.page.locator('[data-act="face"][data-value="12"]').click()
+  await host.page.locator('[data-act="face"][data-value="27"]').click()
   await host.page.locator('.name-field .avatar-art').waitFor()
   await fit(host, 'start screen')
   await host.click('create')
@@ -257,7 +257,7 @@ try {
   await join(bea, code)
   await waitFor(host, (v) => row(v, alex)?.ready && row(v, bea)?.ready, 'ready status did not sync')
   for (const p of players) {
-    await waitFor(p, (v) => row(v, host)?.avatar === 12, 'new avatar did not sync')
+    await waitFor(p, (v) => row(v, host)?.avatar === 27, 'new avatar did not sync')
     await p.page.locator('.person').filter({ hasText: host.name }).locator('.avatar-art').waitFor()
     await fit(p, 'lobby')
   }

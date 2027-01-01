@@ -35,6 +35,8 @@ const paths = {
   clock: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M12 6v6l4 2',
   eye: 'M2 12q10-14 20 0-10 14-20 0M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   crown: 'M3 6l5 5 4-7 4 7 5-5-2 11H5zM6 21h12',
+  house: 'M3 11 12 3l9 8M5 10v11h5v-6h4v6h5V10',
+  spark: 'M10 3Q10 12 2 13q8 1 8 9 1-8 9-9-8-1-9-10M19 2v6m-3-3h6',
   share: 'M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2',
 }
 export function icon(name, size = 21) {

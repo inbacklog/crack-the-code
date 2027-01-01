@@ -280,6 +280,9 @@ test('default sealed rounds reveal both winners only after the last submission',
   await until(() => [a, b, dealer].every(c => row(c, a).submitted));
   assert.equal(row(a, a).history[0].score, null);
   assert.equal(row(a, a).history[0].winning, false);
+  assert.equal(row(b, a).firstTryWins, 0);
+  assert.equal(row(b, a).solveTries, 0);
+  assert.equal(a.view.poll, null);
   assert.equal(row(dealer, a).history[0].score, 4);
   const before = b.views.length;
   a.chat('Ready!');
@@ -292,6 +295,20 @@ test('default sealed rounds reveal both winners only after the last submission',
   await until(() => [a, b, dealer].every(c => c.view.phase === 'ended'));
   assert.deepEqual(a.view.winners, [a.view.me, b.view.me]);
   assert.equal(row(a, b).history[0].winning, true);
+  assert.equal(row(a, b).firstTryWins, 1);
+  assert.equal(row(b, a).solveTries, 1);
+  const vote = { type: 'vote', yes: true, game: a.view.game };
+  a.send({ ...vote, id: b.view.me });
+  a.socket.send(a.pending.get(a.seq));
+  await until(() => [a, b, dealer].every(c => c.view.poll?.yes.length === 1));
+  for (const c of [a, b, dealer]) assert.deepEqual(c.view.poll, { yes: [a.view.me], total: 3 });
+  a.send({ ...vote, yes: false });
+  await until(() => [a, b, dealer].every(c => c.view.poll?.yes.length === 0));
+  dealer.send({ type: 'again' });
+  await until(() => [a, b, dealer].every(c => c.view.phase === 'lobby'));
+  b.send(vote);
+  await until(() => b.errors.includes('forbidden'));
+  assert.equal(b.view.poll, null);
 });
 
 test('reconnect before an acknowledgment cannot double count; stale round numbers are rejected', async t => {

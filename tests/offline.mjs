@@ -282,6 +282,12 @@ try {
   await keys('5832')
   await tap('guess')
   assert.match(await find('.reveal h2').innerText(), /Νίκος, Έλλη!/)
+  assert.equal(await find('.poll').count(),0)
+  await tap('night')
+  await find('.night-card').waitFor()
+  await tap('night-image')
+  await page.waitForFunction(()=>document.querySelector('.results-preview img')?.naturalWidth===1080)
+  await tap('close')
   assert.equal(await page.evaluate(() => navigator.onLine), false)
   assert.deepEqual(errors, [])
   console.log(
