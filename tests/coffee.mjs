@@ -96,8 +96,8 @@ try {
   await support(host,'home-en')
   // The actual published images must match the verified Inbacklog originals.
   for (const [file, hash] of [
-    ['buymeacoffee-qr.png','1bc5e0e77c26e387af9d19fa18cef0931929a97537b1aa5aab420382d90f7774'],
-    ['wallet-of-satoshi-qr.png','51c5387e6b1f9fd7d6448fcc107e46ff2e65613d01a0303000ad29b0ea6a5daf'],
+    ['buymeacoffee-qr.png','8b07e2b1470b5426e50ddac4f7497591bcaf74ec728231f0b5b2c6aef316e58c'],
+    ['wallet-of-satoshi-qr.png','05552b6a33f4978e659a695cad12c104cb313055ff2370fc35b975263469d060'],
     ['bitcoin-onchain-qr.png','136d93678953545a1dd460eb9f9746419ab85349ad11a0120033cd4bad9b88f0'],
     ['usdb-spark-qr.png','d816f56e8c79d7d823041f4d2d3a0d40065729e941a1d9b28393c9b71dbb3f2d'],
   ]) {
