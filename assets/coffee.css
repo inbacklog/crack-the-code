@@ -167,6 +167,12 @@
   #supportTitle { gap: 6px; }
   #supportTitle svg { width: 21px; }
 }
+@media (max-width: 490px) and (max-height: 740px) {
+  #supportCard { max-height: calc(100dvh - 24px); padding: 12px; }
+  #supportIntro { font-size: 13px; margin-bottom: 10px; }
+  .support-method { margin: 8px 0; gap: 7px; }
+  #supportCard p[role=status] { margin-top: 8px; font-size: 13px; }
+}
 @media print {
   #support-footer, .coffee-btn { display: none; }
 }

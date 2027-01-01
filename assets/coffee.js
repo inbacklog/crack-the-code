@@ -50,6 +50,7 @@ export function createSupport(card, t) {
       selection.addRange(range)
       status.textContent = t('Copy the selected text.', 'Αντίγραψε το επιλεγμένο κείμενο.')
     }
+    if (button.getClientRects().length) card.scrollTop = card.scrollHeight
   }
 
   function show() {
