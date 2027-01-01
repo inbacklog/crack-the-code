@@ -164,6 +164,54 @@
 .night-roll small { display: block; font-size: 12px; }
 .night-roll strong { color: var(--aqua); text-align: right; font-size: 14px; }
 .night-roll .big { min-height: 46px; margin: 5px 0 0; font-size: 16px; }
+.my-result {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+.my-result strong {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 9px;
+  color: var(--aqua);
+  background: #183c51;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.my-result .slots { margin-block: 9px 0; }
+.reveal .my-result .slot { color: var(--text); border-color: #537988; }
+.share-choices,
+.compare-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.share-choices .mini,
+.compare-seats .mini,
+.mini.share-table {
+  height: auto;
+  min-height: 40px;
+  max-width: 100%;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+.share-choices .mini { flex: 1 1 auto; font-size: 13px; }
+.share-choices [aria-pressed=true] {
+  color: #281d49;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.mini.share-table { margin-top: 12px; }
+.results-preview { text-align: center; }
+.copy-results { margin-top: 10px; }
+.score-text {
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 @media (max-width:760px) {
   .with-night > .stack { display: contents; }
   .with-night .night-card { order: 1; }

@@ -25,6 +25,30 @@ function session(url, code, token) {
   } catch { /* Storage is optional. */ }
 }
 
+// A closed tab loses sessionStorage. Keep a short list of private seat
+// credentials on this browser only. Never put them into an invitation URL.
+const recent = new Map();
+const seatLifetime = 6 * 60 * 60_000;
+const canonical = name => name.normalize().trim().replace(/\s+/gu, ' ').toUpperCase();
+function savedSeats(url, update) {
+  const key = 'ctc:recent:' + url;
+  let list = recent.get(key) || [];
+  try {
+    const records = JSON.parse(localStorage.getItem(key) || '[]');
+    if (Array.isArray(records)) list = records;
+  } catch { /* Memory still works when storage is disabled. */ }
+  const kept = list.filter(s => s?.until > Date.now() && typeof s.token === 'string' &&
+    typeof s.name === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(s.code));
+  if (!update && kept.length === list.length) return kept;
+  const next = update ? update(kept) : kept;
+  recent.set(key, next);
+  try {
+    if (next.length) localStorage.setItem(key, JSON.stringify(next));
+    else localStorage.removeItem(key);
+  } catch { /* Optional storage. */ }
+  return next;
+}
+
 export class Connection {
   constructor(url, onView, onStatus = () => {}, onError = () => {}) {
     this.url = endpoint(url);
@@ -47,7 +71,31 @@ export class Connection {
   }
 
   join(code, name, spectator = false) {
-    this.begin({ op: 'join', code: code.trim().toUpperCase(), name, spectator });
+    code = code.trim().toUpperCase();
+    if (!spectator && this.rejoin(code, name)) return;
+    this.begin({ op: 'join', code, name, spectator });
+  }
+
+  previous(code = '') {
+    const seat = savedSeats(this.url).find(s => !code || s.code === code);
+    if (seat) return { code: seat.code, name: seat.name };
+  }
+
+  rejoin(code, name) {
+    const seat = savedSeats(this.url).find(s => s.code === code && canonical(s.name) === canonical(name));
+    if (!seat) return false;
+    this.begin({ op: 'resume', code, token: seat.token });
+    return true;
+  }
+
+  remember() {
+    const me = this.view?.players.find(p => p.id === this.view.me);
+    if (!me || me.spectator || !this.hello?.token) return;
+    const name = me.name, token = this.hello.token, code = this.code;
+    const until = Date.now() + seatLifetime;
+    savedSeats(this.url, seats => [{ code, name, token, until },
+      ...seats.filter(s => s.code !== code || canonical(s.name) !== canonical(name))].slice(0, 8));
+    this.rememberAfter = Date.now() + 300_000;
   }
 
   resume(code) {
@@ -111,6 +159,7 @@ export class Connection {
           this.chatSupported = packet.chat === true;
           this.code = packet.code;
           this.hello = { op: 'resume', code: packet.code, token: packet.token };
+          this.rememberAfter = 0;
           session(this.url, packet.code, packet.token);
           this.seq = Math.max(this.seq, packet.seq);
           for (const [seq, payload] of this.pending) {
@@ -126,12 +175,16 @@ export class Connection {
         }
         case 'view':
           this.view = packet.view;
+          if (Date.now() >= this.rememberAfter) this.remember();
           this.clockOffset = packet.view.now - Date.now();
           this.onView(packet.view);
           break;
         case 'ack':
           this.pending.delete(packet.seq);
           if (packet.error) this.onError(packet.error);
+          break;
+        case 'nudge':
+          this.onNudge?.(packet);
           break;
         case 'chat':
           this.onChat?.(packet.message);
@@ -194,7 +247,7 @@ export class Connection {
       this.onError('rateLimit');
       return false;
     }
-    if (action.type === 'guess') {
+    if (action.type === 'guess' || action.type === 'nudge') {
       const { game, round, step } = this.view;
       action = { game, round, step, ...action };
     }
@@ -214,11 +267,22 @@ export class Connection {
     socket?.close();
   }
 
-  finish(error) {
+  // Returning home need not destroy a seat. Disconnect normally so clocks,
+  // turns and sealed rounds continue for the rest of the room.
+  stepAway() {
+    this.remember();
+    this.finish(undefined, true);
+  }
+
+  finish(error, keep = false) {
     this.stop();
     globalThis.document?.removeEventListener('visibilitychange', this.wake);
     globalThis.removeEventListener?.('online', this.wake);
-    if (this.hello?.token && !['network', 'rateLimit'].includes(error)) session(this.url, this.code, null);
+    if (this.hello?.token && !keep && (!error ||
+        ['roomMissing', 'roomExpired', 'sessionExpired', 'kicked', 'replaced'].includes(error))) {
+      if (session(this.url, this.code) === this.hello.token) session(this.url, this.code, null);
+      if (error !== 'replaced') savedSeats(this.url, list => list.filter(s => s.token !== this.hello.token));
+    }
     this.hello = null;
     this.view = null;
     this.pending.clear();

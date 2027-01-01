@@ -21,28 +21,68 @@ function svg(markup, width, height = width) {
   return loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sized))
 }
 
-function standings(view, tournament) {
-  const rows = view.players
-    .filter(p => !p.spectator && (tournament ? tournament.roster.includes(p.id) : p.rank || p.id === view.dealer))
-    .map(p => ({
-      name: p.name, avatar: avatarIndex(p.name, p.avatar), rank: p.rank, points: p.points,
-      score: tournament ? tournament.scores[p.id] ?? 0 : p.id === view.dealer ? 'Dealer' : p.attempts,
-      highlighted: (tournament ? tournament.leaders : view.winners).includes(p.id),
-    }))
-  if (!tournament) return rows.sort((a, b) => (a.rank ?? 100) - (b.rank ?? 100))
-  rows.sort((a, b) => b.score - a.score)
-  rows.forEach((row, i) => {
-    row.rank = i && row.score === rows[i - 1].score ? rows[i - 1].rank : i + 1
-    if (!tournament.finished) row.highlighted = row.rank === 1 && row.score > 0
-  })
-  return rows
+// Project a public scorecard once. Both the text and PNG use the same
+// snapshot, even if another player reconnects while the image renders.
+export function scoreCard(view, kind, t) {
+  const game = kind === 'game'
+  const totals = kind === 'totals'
+  const tour = kind === 'tournament' && view.tournament
+  if ((!totals && view.phase !== 'ended') || (kind === 'tournament' && (!tour || tour.cancelled))) {
+    throw new Error('Results unavailable')
+  }
+  const title = game ? `${t('Game', 'Παρτίδα')} ${view.game}`
+    : totals ? t('Night standings', 'Πίνακας βραδιάς')
+    : tour ? `${t('Tournament', 'Τουρνουά')} ${tour.index}/${tour.total}`
+    : t('Series', 'Σειρά')
+  const points = t('Room pts', 'Σύνολο')
+  const headers = game ? [t('Tries', 'Φορές'), t('Last', 'Τώρα'), t('Best', 'Ρεκόρ'), points]
+    : totals ? [t('Games', 'Παρτίδες'), t('Points', 'Πόντοι')]
+    : [tour ? t('Tournament pts', 'Πόντοι τουρνουά') : t('Series wins', 'Νίκες σειράς'), points]
+  const ratio = n => n == null ? '–' : n + '/' + view.settings.length
+  const rows = []
+  for (const p of view.players) {
+    if (p.spectator || p.waiting || p.arrivedAfterGame || (tour && !tour.roster.includes(p.id))) continue
+    const dealer = p.id === view.dealer
+    if (game && !p.rank && !dealer) continue
+    const score = totals ? p.points : tour ? tour.scores[p.id] ?? 0 : p.wins
+    rows.push({
+      name: p.name, avatar: avatarIndex(p.name, p.avatar),
+      rank: game ? p.rank : null, highlighted: game && view.winners.includes(p.id),
+      values: game ? [dealer ? 'Dealer' : p.attempts, ratio(p.latest), ratio(p.best), p.points]
+        : totals ? [p.games, score] : [score, p.points],
+    })
+  }
+  if (game) rows.sort((a, b) => (a.rank ?? 100) - (b.rank ?? 100))
+  else {
+    const index = totals ? 1 : 0
+    rows.sort((a, b) => b.values[index] - a.values[index])
+    rows.forEach((row, i) => {
+      const score = row.values[index]
+      row.rank = i && score === rows[i - 1].values[index] ? rows[i - 1].rank : i + 1
+      row.highlighted = row.rank === 1 && score > 0
+    })
+  }
+  const winners = rows.filter(row => row.highlighted)
+  const headline = winners.length === 1 ? winners[0].name
+    : winners.length ? t('Tie for first', 'Ισοπαλία στην κορυφή') : t('No winner', 'Χωρίς νικητή')
+  const outcome = totals ? t('All games', 'Όλες οι παρτίδες')
+    : !game ? (tour ? tour.finished : view.champions.length)
+      ? t('Final standings', 'Τελική κατάταξη') : t('Standings', 'Κατάταξη')
+    : !winners.length ? t('Final results', 'Τελικά αποτελέσματα')
+    : view.dealerWin ? t('Dealer wins', 'Νίκη του dealer')
+    : winners.length === 1 ? t('Code cracked!', 'Έσπασε τον κωδικό!')
+    : t(`${winners.length} winners`, `${winners.length} νικητές`)
+  return { title, headline, outcome, headers, rows }
 }
 
-export async function resultsImage(view, t) {
-  if (view.phase !== 'ended') throw new Error('Results unavailable')
-  const tournament = view.tournament?.cancelled ? null : view.tournament
-  const rows = standings(view, tournament)
-  const winners = rows.filter(row => row.highlighted)
+export function resultsText(card, night) {
+  const lines = night ? night.map(row => `${row.title} · ${row.people.map(p => p.name).join(', ')} · ${row.value}`)
+    : [`${card.title} · ${card.outcome}`, card.headers.join(' · '),
+      ...card.rows.map(row => `${row.rank ?? '–'}. ${row.name} · ${row.values.join(' · ')}`)]
+  return ['Crack the Code', ...lines].join('\n')
+}
+
+export async function resultsImage({ title, headline, outcome, headers, rows }, t) {
   const faces = new Map()
   for (const { avatar } of rows) {
     const art = avatarArt(avatar)
@@ -83,27 +123,17 @@ export async function resultsImage(view, t) {
   if (logo) ctx.drawImage(logo, 30, 0, 366, 366)
   else text('Crack the Code', 211, 170, 45, gold, 345)
 
-  const title = tournament
-    ? `${t('Tournament', 'Τουρνουά')} ${tournament.index}/${tournament.total}`
-    : `${t('Game', 'Παρτίδα')} ${view.game}`
-  const headline = winners.length === 1 ? winners[0].name
-    : winners.length ? t('Tie for first', 'Ισοπαλία στην κορυφή') : t('No winner', 'Χωρίς νικητή')
-  const outcome = !winners.length ? tournament && !tournament.finished ?
-    t('Standings', 'Κατάταξη') : t('Final results', 'Τελικά αποτελέσματα')
-    : tournament ? tournament.finished ? t('Tournament final', 'Τελική κατάταξη') : t('In the lead', 'Στην κορυφή')
-    : view.dealerWin ? t('Dealer wins', 'Νίκη του dealer')
-    : winners.length === 1 ? t('Code cracked!', 'Έσπασε τον κωδικό!')
-    : t(`${winners.length} winners`, `${winners.length} νικητές`)
   text(title, 715, 86, 38, '#70efe1', 620)
   text(headline, 715, 181, 78, gold, 620)
   text(outcome, 715, 265, 36, white, 620)
 
-  const nameX = 230, scoreX = 756, pointsX = 946
-  const labels = tournament ? t('Tournament pts', 'Πόντοι τουρνουά') : t('Tries', 'Προσπάθειες')
+  const nameX = 230
+  const game = headers.length === 4
+  const columns = game ? [594, 719, 844, 969] : [756, 946]
+  const width = i => game ? 113 : i ? 148 : 205
   text('#', 97, 395, 28, muted, 56)
-  text(t('Player', 'Παίκτης'), nameX, 395, 31, muted, 350, 'left')
-  text(labels, scoreX, 395, 30, muted, 205)
-  text(t('Room pts', 'Σύνολο'), pointsX, 395, 30, muted, 150)
+  text(t('Player', 'Παίκτης'), nameX, 395, 31, muted, 290, 'left')
+  headers.forEach((label, i) => text(label, columns[i], 395, 30, muted, width(i)))
 
   rows.forEach((row, i) => {
     const y = 436 + (i + .5) * rowHeight
@@ -122,9 +152,9 @@ export async function resultsImage(view, t) {
       ctx.fill()
       text(avatarEmoji[row.avatar] || row.name[0], 172, y + 3, 43, ink, 61)
     }
-    text(row.name, nameX, y, 40, ink, 410, 'left')
-    text(row.score ?? '–', scoreX, y, row.score === 'Dealer' ? 30 : 39, ink, 170)
-    text(row.points, pointsX, y, 42, row.highlighted ? ink : gold, 148)
+    text(row.name, nameX, y, 40, ink, game ? 286 : 410, 'left')
+    row.values.forEach((value, j) => text(value, columns[j], y, value === 'Dealer' ? 30 : 39,
+      j === columns.length - 1 && !row.highlighted ? gold : ink, width(j)))
   })
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png')

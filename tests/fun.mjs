@@ -32,10 +32,14 @@ async function seat(name, profile, room) {
   // The vault is a short mono buffer. Button feedback uses oscillators.
   await p.addInitScript(() => {
     globalThis.vaultStarts = []
+    globalThis.cartoonSounds = []
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...args) {
       const result = start.apply(this, args)
       const buffer = this.buffer
+      if (buffer?.numberOfChannels === 1 && buffer.duration < .8) {
+        globalThis.cartoonSounds.push(Math.round(buffer.duration * 100))
+      }
       if (buffer?.numberOfChannels === 1 && Math.abs(buffer.duration - .84) <= 1 / buffer.sampleRate) {
         globalThis.vaultStarts.push(buffer.duration)
       }
@@ -58,6 +62,7 @@ async function seat(name, profile, room) {
     }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class']})
   })
   let previous = await nick.inputValue()
+  if (!room) await click(p, 'sound')
   for (let i = 0; i < 4; i++) {
     await click(p, 'shuffle')
     const rolled = await nick.inputValue()
@@ -78,6 +83,8 @@ async function seat(name, profile, room) {
     await p.screenshot({path:'test-results/fun-mystery-' + lang + '.png'})
   }
   await p.locator('.mystery-reveal').first().waitFor({state:'hidden'})
+  assert.deepEqual(await p.evaluate(() => globalThis.cartoonSounds), room ? [] : [33, 33, 33, 33, 47])
+  if (!room) await click(p, 'sound')
   await nick.fill(name)
   await click(p, room ? 'connect' : 'create')
   await p.locator('#room-code').waitFor({timeout:95000})
@@ -124,6 +131,8 @@ try {
   await Promise.all(buttons.map(button => button.scrollIntoViewIfNeeded()))
   await Promise.all(buttons.map(button => button.click()))
   await Promise.all(all.map(p => p.waitForFunction(() => globalThis.effects.party)))
+  assert.deepEqual(await a.evaluate(() => globalThis.cartoonSounds), [62])
+  assert.deepEqual(await b.evaluate(() => globalThis.cartoonSounds), [])
   for (const p of all) assert.equal(await p.locator('#bursts .burst').count(), 0)
   if (process.env.SNAPSHOTS) {
     await a.waitForTimeout(680)

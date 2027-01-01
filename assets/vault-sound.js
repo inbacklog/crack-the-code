@@ -1,4 +1,4 @@
-// One short mono effect, generated on the device and reused across games.
+// Short mono effects, generated on the device and reused across games.
 const sounds = new WeakMap()
 
 function makeLatch(ctx) {
@@ -37,11 +37,48 @@ function makeLatch(ctx) {
   return buffer
 }
 
-export function unlockVault(ctx) {
-  if (!sounds.has(ctx)) sounds.set(ctx, makeLatch(ctx))
+function makeCartoon(ctx, effect) {
+  const rate = ctx.sampleRate
+  const length = { dice: .33, mystery: .47, party: .62 }[effect]
+  const buffer = ctx.createBuffer(1, Math.ceil(rate * length), rate)
+  const samples = buffer.getChannelData(0)
+  const tau = 2 * Math.PI
+  function slide(at, seconds, start, end, wobble = 0, rasp = 0) {
+    let phase = 0
+    for (let i = 0, offset = Math.round(at * rate); i < rate * seconds; i++) {
+      const t = i / rate, f = t / seconds
+      const hz = start * Math.pow(end / start, f) * (1 + wobble * Math.sin(tau * 12 * t) * (1 - f))
+      phase += tau * hz / rate
+      const envelope = Math.min(1, t / .006) * (1 - f) ** 1.6
+      samples[offset + i] += .084 * envelope * (Math.sin(phase) + rasp * Math.sin(3 * phase))
+    }
+  }
+  if (effect === 'dice') {
+    // A spring bouncing to a stop.
+    slide(0, .31, 470, 115, .45)
+  } else if (effect === 'mystery') {
+    // Two quick rubber-duck squeaks.
+    slide(0, .15, 560, 960, .2, .38)
+    slide(.15, .29, 730, 295, .13, .38)
+  } else {
+    // A handful of soap bubbles popping.
+    for (const [at, hz] of [[0, 330], [.065, 540], [.17, 290], [.205, 710], [.32, 490], [.46, 810]]) {
+      slide(at, .135, hz, hz * 2.45)
+    }
+  }
+  return buffer
+}
+
+export function playEffect(ctx, effect) {
+  if (!['vault', 'dice', 'mystery', 'party'].includes(effect)) return
+  if (!sounds.has(ctx)) sounds.set(ctx, new Map())
+  const cache = sounds.get(ctx)
+  if (!cache.has(effect)) cache.set(effect, effect === 'vault' ? makeLatch(ctx) : makeCartoon(ctx, effect))
   const source = ctx.createBufferSource()
-  source.buffer = sounds.get(ctx)
+  source.buffer = cache.get(effect)
   source.connect(ctx.destination)
   source.onended = () => source.disconnect()
   source.start()
 }
+
+export const unlockVault = ctx => playEffect(ctx, 'vault')

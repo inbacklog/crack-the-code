@@ -1,5 +1,5 @@
 const prefix = 'crack-the-code-'
-const cache = prefix + '18'
+const cache = prefix + '19'
 const files = [
   './',
   './index.html',
@@ -32,6 +32,7 @@ const files = [
   './assets/fun.css',
   './assets/coffee.js',
   './assets/coffee.css',
+  './assets/mrpharmacy.png',
   './assets/buymeacoffee-qr.png',
   './assets/wallet-of-satoshi-qr.png',
   './assets/bitcoin-onchain-qr.png',

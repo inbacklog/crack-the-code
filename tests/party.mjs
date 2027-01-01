@@ -93,6 +93,8 @@ try {
   await snap(b,'party-final')
   await click(b,'results')
   await b.waitForFunction(()=>document.querySelector('.results-preview img')?.naturalWidth===1080)
+  assert.equal(await b.locator('.share-choices [aria-pressed=true]').getAttribute('data-value'),'tournament')
+  assert.equal(await b.locator('a[download]').getAttribute('download'),'crack-the-code-tournament.png')
   assert.match(await b.locator('a[download]').getAttribute('href'),/^blob:/)
   await snap(b,'party-png')
   await click(b,'close')

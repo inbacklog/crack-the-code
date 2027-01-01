@@ -27,7 +27,7 @@ async function openGame(profile) {
   p.setDefaultTimeout(20000)
   p.on('pageerror', err => errors.push(err.message))
   p.on('request', req => {
-    if (/^(buymeacoffee|walletofsatoshi)\.com$/.test(new URL(req.url()).hostname)) errors.push(req.url())
+    if (/^(?:mrpharmacy\.gr|(?:buymeacoffee|walletofsatoshi)\.com)$/.test(new URL(req.url()).hostname)) errors.push(req.url())
   })
   await p.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: value => { globalThis.copied = value; return Promise.resolve() } },
@@ -45,6 +45,17 @@ async function support(p, stage, playing = false) {
   if (playing) await p.locator('.pad .key').first().click()
   const guess = playing ? await input.textContent() : ''
   await button.waitFor()
+  const sponsor = p.locator('#support-footer .sponsor-link')
+  assert.equal(await sponsor.getAttribute('href'), 'https://mrpharmacy.gr/')
+  assert.equal(await sponsor.getAttribute('target'), '_blank')
+  assert.ok(await sponsor.evaluate(async a => {
+    await a.querySelector('img').decode()
+    const r = a.getBoundingClientRect()
+    const cup = a.parentElement.querySelector('.coffee-btn').getBoundingClientRect()
+    return ['sponsored', 'noreferrer', 'noopener'].every(rel => a.relList.contains(rel)) &&
+      r.left >= 0 && r.left < innerWidth / 2 && r.right < cup.left && Math.abs(r.bottom - cup.bottom) < 3 &&
+      a.querySelector('small').textContent === (document.documentElement.lang === 'el' ? 'Χορηγός μας' : 'Our sponsor')
+  }))
   const layout = await button.evaluate(async el => {
     await document.fonts.ready
     const r = el.getBoundingClientRect()
@@ -81,6 +92,9 @@ async function support(p, stage, playing = false) {
     if (stage.startsWith('home')) await snapshot(p,stage.replace('home','card'))
     for (const [id, button, value] of wallets) {
       await card.locator('[data-support=' + id + ']').click()
+      if (process.env.SNAPSHOTS && stage.startsWith('home')) {
+        await card.locator('.support-method:visible img').screenshot({path:'test-results/qr-' + stage + '-' + id + '.png'})
+      }
       assert.equal(await card.locator('.support-method:visible').getAttribute('data-method'),id)
       await card.locator('#' + button).click()
       await p.waitForFunction(value => globalThis.copied === value,value)
@@ -152,7 +166,7 @@ try {
   await click(phone,'start')
   await support(phone,'solo-el',true)
   assert.deepEqual(errors,[])
-  console.log('Passed support footer, local QR images, copy, protected input and offline Solo')
+  console.log('Passed bilingual sponsor, support footer, local QR images, copy, protected input and offline Solo')
 } finally {
   await browser.close()
 }

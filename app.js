@@ -1,11 +1,11 @@
 import { alphabet, Game, generate, normalize, reactions, valid } from './game.js'
 import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
 import { openNotes, clearNotes } from './assets/notes.js'
-import { resultsImage, nightImage } from './assets/results.js'
+import { scoreCard, resultsText, resultsImage, nightImage } from './assets/results.js'
 import { leaders, nightRows, funAwards, announcement } from './assets/night.js'
 import { clearChampions, readChampions, rememberChampions } from './assets/champions.js'
 import { randomName, randomFace, revealFace, emojiParty } from './assets/fun.js'
-import { unlockVault } from './assets/vault-sound.js'
+import { playEffect } from './assets/vault-sound.js'
 import { createSupport } from './assets/coffee.js'
 import { openGuide } from './assets/guide.js'
 import { openInstall } from './assets/install.js'
@@ -61,6 +61,9 @@ let screen = room ? 'join' : 'home', nick = '', localNames = ['', '']
 let view, local, pass, pending, draft, blind = false
 const drafts = new Map()
 let sound = read('sound') === 'on', buzz = read('buzz') === 'on', ctx
+const nudgeModes = typeof navigator.vibrate === 'function' ? ['visual', 'vibrate', 'off'] : ['visual', 'off']
+let nudges = read('nudges') || 'visual'
+if (!nudgeModes.includes(nudges)) nudges = 'visual'
 let secretSetup = false, toastTimer, showing = 'mine'
 const net = new Connection(BACKEND, receive, status, error)
 const byId = (id) => view.players.find((p) => p.id === id)
@@ -81,13 +84,24 @@ const avatar = (name, choice) => {
 const chat = createChat({ net, t, esc, modal, avatar, icon })
 const support = createSupport($('#supportCard'), t)
 
-function feedback(win = false) {
-  if (buzz) navigator.vibrate?.(win ? [55, 45, 75] : 12)
+net.onNudge = packet => {
+  if (nudges === 'off' || document.hidden || local || !view || !me().canGuess ||
+      view.game !== packet.game || view.round !== packet.round || view.step !== packet.step) return
+  toast(t('👋 Three friends are waiting for you!', '👋 Τρεις φίλοι σε περιμένουν!'))
+  if (nudges === 'vibrate') {
+    try { navigator.vibrate?.(90) } catch { /* The visual notice still works. */ }
+  }
+}
+
+function feedback(effect = '') {
+  const win = effect === 'win'
+  if (buzz && effect !== 'party') navigator.vibrate?.(win ? [55, 45, 75] : 12)
   if (!sound) return
   try {
     ctx ??= new AudioContext()
     ctx.resume().catch(() => {})
-    if (win && !view?.dealerWin) return unlockVault(ctx)
+    if (win && !view?.dealerWin) return playEffect(ctx, 'vault')
+    if (effect && !win) return playEffect(ctx, effect)
     const o = ctx.createOscillator(), g = ctx.createGain(), now = ctx.currentTime
     o.frequency.setValueAtTime(win ? 420 : 620, now)
     o.frequency.exponentialRampToValueAtTime(win ? 1650 : 280, now + (win ? .33 : .055))
@@ -110,7 +124,7 @@ function error(code) {
   pending = false
   const messages = {
     invalidName: t('Choose a nickname with 1–20 characters.', 'Διάλεξε ψευδώνυμο με 1–20 χαρακτήρες.'),
-    nameTaken: t('That name is taken. Try another.', 'Το όνομα χρησιμοποιείται. Δοκίμασε άλλο.'),
+    nameTaken: t('Name taken. To get your seat back, use the browser you joined with.', 'Το όνομα χρησιμοποιείται. Για επιστροφή στη θέση σου, μπες από τον αρχικό browser.'),
     roomFull: t('This room is full.', 'Το δωμάτιο είναι γεμάτο.'),
     locked: t('The host locked this room.', 'Το δωμάτιο είναι κλειδωμένο.'),
     tournamentOffline: t('Everyone must be online to start a tournament game.', 'Για να ξεκινήσει η παρτίδα του τουρνουά πρέπει να είναι όλοι συνδεδεμένοι.'),
@@ -160,7 +174,7 @@ function modal(heading, html) {
   // Keep the game controls and active play dialogs free of donation prompts.
   if (!document.body.classList.contains('in-play') && !$('#room-chat')) {
     const scrollArea = dialog.querySelector('.rule-body') || dialog
-    scrollArea.insertAdjacentHTML('beforeend', support.button())
+    scrollArea.insertAdjacentHTML('beforeend', support.footer())
   }
   if (!dialog.open) {
     // Chat opens below its toggle so a second tap on the bubble closes it.
@@ -176,6 +190,7 @@ function modal(heading, html) {
 }
 function dismiss() {
   support.close()
+  dialog.querySelector('.private-result')?.remove()
   if (resultURL) URL.revokeObjectURL(resultURL)
   resultURL = null
   if (chat.isOpen()) $('.chat-trigger')?.setAttribute('aria-expanded', 'false')
@@ -187,12 +202,12 @@ function top() {
   const footer = $('#support-footer')
   if (footer.lang !== lang) {
     footer.lang = lang
-    footer.innerHTML = support.button()
+    footer.innerHTML = support.footer()
   }
   $('#top').innerHTML = `<div class="row">
     ${view ? tool('leave', 'exit', t('Leave room', 'Έξοδος')) : ''}
     ${btn('help', icon('help') + `<span>${how()}</span>`, 'nav help', title(how()))}
-    ${view && !local && net.chatSupported ? chat.button() : ''}
+    ${view && !view.waiting && !local && net.chatSupported ? chat.button() : ''}
     </div><div class="row">
     ${
     btn('language', icon('globe', 19) + t('EN', 'ΕΛ'), 'nav', title(t('Switch to Greek', 'Switch to English')))
@@ -329,6 +344,10 @@ function home() {
   const mainButton = (a, i, txt, c) =>
     btn(a, icon(i, 28) + `<span>${txt}</span>` + icon('right', 21), 'big menu-btn ' + c)
   const join = screen === 'join', offline = screen === 'offline'
+  const saved = net.previous(join ? room : '')
+  const rejoin = saved ? btn('rejoin', icon('replay', 18) +
+    `<span>${t('Return as', 'Επιστροφή ως')} <bdi>${esc(saved.name)}</bdi> · ${esc(saved.code)}</span>`,
+    'mini return-seat', `data-id="${esc(saved.code)}" data-value="${esc(saved.name)}"`) : ''
   const back = btn('back', icon('back', 18) + t('Back', 'Πίσω'), 'plain')
   let body
   if (net.status !== 'closed') {
@@ -354,7 +373,7 @@ function home() {
     ${localNames.length < 32 ? btn('add', icon('plus') + t('Add player', 'Προσθήκη παίκτη'), 'plain') : ''}
     ${primary('local', t('Continue', 'Συνέχεια'), 'play')}`
   } else if (join) {
-    body = `${back}<h2>${t('Join room', 'Είσοδος σε δωμάτιο')}</h2>${name}
+    body = `${back}<h2>${t('Join room', 'Είσοδος σε δωμάτιο')}</h2>${rejoin}${name}
     <label class="nick" for="code">${codeTitle()}</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" placeholder="ABC123" value="${
       esc(room)
     }">
@@ -362,7 +381,7 @@ function home() {
       t('Watch as spectator', 'Είσοδος ως θεατής')
     }</label>
     ${primary('connect', t('Join room', 'Είσοδος'), 'enter')}`
-  } else {body = `${name}<div class="choices">
+  } else {body = `${rejoin}${name}<div class="choices">
     ${mainButton('create', 'create', t('Create room', 'Νέο δωμάτιο'), 'gold')}
     ${mainButton('join', 'enter', t('Join room', 'Μπες σε δωμάτιο'), 'purple')}
     <div class="or">${t('or', 'ή')}</div>
@@ -497,6 +516,8 @@ function roster() {
       const ready = p.online && (p.ready || local || (s.auto && p.id === view.host))
       const status = !p.online
         ? t('Offline', 'Εκτός')
+        : p.waiting
+        ? t('On the waiting list', 'Σε λίστα αναμονής')
         : p.spectator
         ? t('Spectator', 'Θεατής')
         : dealer
@@ -514,7 +535,7 @@ function roster() {
       }</small></div></div>
         <div class="row">
         ${
-        admin() && !s.auto && !activeTournament() && !p.spectator && !dealer && p.online
+        admin() && !s.auto && !activeTournament() && !p.waiting && !p.spectator && !dealer && p.online
           ? btn('dealer', t('Make dealer', 'Νέος dealer'), 'mini', `data-value="${esc(p.id)}"`)
           : ''
       }
@@ -626,7 +647,7 @@ function slots(value, length, edit = false, pool = view?.settings.pool) {
   }</div>`
 }
 function inviteWhileWaiting() {
-  const ready = view.players.some((p) => p.online && !p.spectator && p.id !== view.dealer)
+  const ready = view.players.some((p) => p.online && !p.waiting && !p.spectator && p.id !== view.dealer)
   return ready
     ? ''
     : `<div class="line waiting-invite"><small>${
@@ -758,8 +779,33 @@ function timers() {
     ${view.gameEnd ? `${t('Game', 'Παρτίδα')} <b data-until="${view.gameEnd}"></b>` : ''}
     ${view.roundEnd ? `${t('Round', 'Γύρος')} <b data-until="${view.roundEnd}"></b>` : ''}</div>`
 }
+function waitingRoom() {
+  if (view.arrivedAfterGame) return `<section class="pane solo center" id="next-game">
+    ${avatar(me().name, me().avatar)}
+    <h2>${t('You’re in the room!', 'Μπήκες στο δωμάτιο!')}</h2>
+    <p>${t('The game just ended. Chat or vote for a rematch while you wait for the next game.',
+      'Η παρτίδα τελείωσε. Μέχρι την επόμενη μπορείς να μιλήσεις στο chat ή να ψηφίσεις για ρεβάνς.')}</p>
+    ${poll()}
+    ${admin() ? primary('again', t('Back to lobby', 'Στο δωμάτιο'), 'play') : ''}
+  </section>`
+  const next = view.waiting === 'tournament'
+    ? t('You’ll join automatically when the tournament is over.', 'Θα μπεις αυτόματα μόλις ολοκληρωθεί το τουρνουά.')
+    : view.waiting === 'round'
+    ? t('You’ll play automatically in the next round.', 'Θα παίξεις αυτόματα από τον επόμενο γύρο.')
+    : t('You’ll join automatically for the next game.', 'Θα μπεις αυτόματα στην επόμενη παρτίδα.')
+  return `<section class="pane solo center" id="waiting-room" role="status">
+    ${avatar(me().name, me().avatar)}
+    <h2>${t('Your seat is saved!', 'Η θέση σου κρατήθηκε!')}</h2>
+    <bdi>${esc(me().name)}</bdi> · ${esc(net.code)}
+    <p class="aqua">${next}</p>
+    ${view.phase === 'playing' || view.phase === 'paused' ? timers() : ''}
+    <small>${view.phase === 'paused' ? t('Game paused', 'Η παρτίδα είναι σε παύση') :
+      t('Keep this tab open. No need to join again.', 'Κράτησε ανοιχτή την καρτέλα. Δεν χρειάζεται να ξαναμπείς.')}</small>
+  </section>`
+}
 function board() {
-  const all = [...view.players].sort((a, b) => (a.rank ?? 100) - (b.rank ?? 100))
+  const all = view.players.filter(p => !p.waiting && !p.arrivedAfterGame).sort((a, b) => (a.rank ?? 100) - (b.rank ?? 100))
+  const queue = view.players.filter(p => p.waiting || p.arrivedAfterGame)
   return `<section class="pane" id="board"><h3>${icon('cup')}${
     view.phase === 'ended' ? t('Final rankings', 'Τελική κατάταξη') : t('Live scores', 'Ζωντανή βαθμολογία')
   }</h3>
@@ -795,6 +841,8 @@ function board() {
       </div>`
     ).join('')
   }
+    ${queue.length ? `<div class="queue-list tiny">${icon('clock', 16)}
+      ${queue.some(p => p.arrivedAfterGame) ? t('Next game', 'Επόμενη παρτίδα') : t('Waiting list', 'Σε αναμονή')} · ${queue.map(p => `<bdi>${esc(p.name)}</bdi>`).join(', ')}</div>` : ''}
     </section>`
 }
 function historyCode(code) {
@@ -905,43 +953,85 @@ function honors(people) {
   return collected ? `<div class="honors">${collected}</div>` : ''
 }
 
-async function previewResults(night = false) {
-  const heading = night ? shareNightTitle() : shareTitle()
-  modal(heading, `<div class="results-preview" aria-live="polite"><p>${t('Preparing image…', 'Δημιουργία εικόνας…')}</p></div>`)
+function shareChoices() {
+  const choices = []
+  if (view.phase === 'ended') {
+    choices.push(['game', t('Game', 'Παρτίδα')])
+    if (view.tournament && !view.tournament.cancelled) choices.push(['tournament', t('Tournament', 'Τουρνουά')])
+    else if (!solo() && view.settings.target > 1) choices.push(['series', t('Series', 'Σειρά')])
+  }
+  if (topIds.size) choices.push(['night', t('Night awards', 'Βραδιά')])
+  if (!solo()) choices.push(['totals', t('Final table', 'Τελικός πίνακας')])
+  return choices
+}
+
+async function previewResults(kind) {
+  const choices = shareChoices()
+  if (!choices.some(([key]) => key === kind)) {
+    kind = choices.some(([key]) => key === 'tournament') ? 'tournament' : choices[0]?.[0]
+  }
+  if (!kind) return
+  const heading = shareTitle()
+  const tabs = choices.length <= 1 ? '' : `<div class="share-choices" role="group" aria-label="${heading}">${choices.map(
+    ([key, label]) => btn('score-image', label, 'mini', `data-value="${key}" aria-pressed="${key === kind}"`)
+  ).join('')}</div>`
+  if (resultURL) URL.revokeObjectURL(resultURL)
+  resultURL = null
+  modal(heading, tabs + `<div class="results-preview" aria-live="polite"><p>${t('Preparing image…', 'Δημιουργία εικόνας…')}</p></div>`)
   const box = $('.results-preview')
+  const night = kind === 'night' ? nightRows(view.players, t) : null
+  const card = night ? null : scoreCard(view, kind, t)
+  const text = resultsText(card, night)
+  const name = 'crack-the-code-' + (kind === 'game' ? view.game : kind) + '.png'
+  let blob
   try {
-    const blob = night ? await nightImage(nightRows(view.players, t), t) : await resultsImage(view, t)
-    if (!box.isConnected || !dialog.open) return
-    const name = 'crack-the-code-' + (night ? 'night' : view.game) + '.png'
+    blob = night ? await nightImage(night, t) : await resultsImage(card, t)
+  } catch { /* Text sharing works even when the device cannot allocate the canvas. */ }
+  if (!box.isConnected || !dialog.open) return
+  box.innerHTML = ''
+  if (blob) {
     resultURL = URL.createObjectURL(blob)
-    box.innerHTML = `<img src="${resultURL}" alt="${night ? nightTitle() : t('Final rankings', 'Τελική κατάταξη')}">
+    box.innerHTML = `<img src="${resultURL}" alt="${esc(text)}">
       <a class="big navy" href="${resultURL}" download="${name}">${t('Save image', 'Αποθήκευση εικόνας')}</a>`
-    if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
-      const file = new File([blob], name, {type: 'image/png'})
-      const data = {files: [file], title: 'Crack the Code'}
-      if (navigator.canShare(data)) {
-        const share = document.createElement('button')
-        share.className = 'big gold'
-        share.innerHTML = icon('share') + heading
-        share.onclick = async () => {
-          try {
-            await navigator.share(data)
-          } catch (e) {
-            if (e.name !== 'AbortError') toast(t('Save the image to share it.', 'Αποθήκευσε την εικόνα για να τη στείλεις.'))
-          }
-        }
-        box.querySelector('a').before(share)
+  } else box.innerHTML = `<p class="score-text">${esc(text)}</p>`
+  if (navigator.share) {
+    const data = { title: 'Crack the Code' }
+    if (blob && navigator.canShare && typeof File !== 'undefined') {
+      const files = [new File([blob], name, {type: 'image/png'})]
+      if (navigator.canShare({ ...data, files })) data.files = files
+    }
+    if (!data.files) data.text = text
+    const share = document.createElement('button')
+    share.className = 'big gold'
+    share.innerHTML = icon('share') + (data.files ? heading : t('Share text', 'Κοινοποίηση κειμένου'))
+    share.onclick = async () => {
+      try {
+        await navigator.share(data)
+      } catch (e) {
+        if (e.name !== 'AbortError') toast(t('Try copying the text.', 'Δοκίμασε να αντιγράψεις το κείμενο.'))
       }
     }
-  } catch {
-    if (box.isConnected && !box.querySelector('img')) {
-      box.textContent = t('Could not create image. Try again.', 'Η εικόνα δεν δημιουργήθηκε. Δοκίμασε ξανά.')
+    box.insertBefore(share, box.querySelector('a'))
+  }
+  const copy = document.createElement('button')
+  copy.className = 'mini copy-results'
+  copy.textContent = t('Copy text', 'Αντιγραφή κειμένου')
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      copy.textContent = t('Copied!', 'Αντιγράφηκε!')
+    } catch {
+      if (!box.querySelector('.score-text')) box.insertAdjacentHTML('beforeend', `<p class="score-text">${esc(text)}</p>`)
+      globalThis.getSelection()?.selectAllChildren(box.querySelector('.score-text'))
     }
   }
+  box.append(copy)
 }
 
 const nightTitle = () => t('Player of the night', 'Παίκτης της βραδιάς')
 const shareNightTitle = () => t('Share recap', 'Κοινοποίηση βραδιάς')
+const shareTableButton = () => solo() ? '' : btn('score-image', icon('share',17) +
+  t('Share final table', 'Κοινοποίηση τελικού πίνακα'), 'mini share-table', 'data-value="totals"')
 const nightButton = () => topIds.size
   ? btn('night', icon('crown',18) + nightTitle(), 'mini night-link') : ''
 
@@ -1006,7 +1096,7 @@ function statsLink() {
 }
 
 function statsTable() {
-  const people = view.players.filter(p => p.games || p.points).sort((a, b) => b.points - a.points ||
+  const people = view.players.filter(p => !p.waiting && !p.spectator && (p.games || p.points)).sort((a, b) => b.points - a.points ||
     (a.fastestSolve ?? Infinity) - (b.fastestSolve ?? Infinity))
   const avg = (n) => n == null ? '–' : n.toFixed(1).replace('.', t('.', ','))
   const best = (ms) => ms == null ? '–' : `${time(ms)}${t('.', ',')}${Math.floor(ms / 100) % 10}`
@@ -1050,6 +1140,7 @@ function showReaction({ id, emoji, party }) {
   if (!player) return
   if (party?.length === 3) {
     $('#bursts')?.remove()
+    if (!document.hidden) feedback('party')
     return emojiParty(party, t)
   }
   let tray = $('#bursts')
@@ -1095,6 +1186,13 @@ function controls() {
 }
 function roundProgress() {
   const seats = view.roundProgress
+  const canNudge = id => !local && view.nudgeTargets?.includes(id)
+  const sent = id => !local && view.nudged?.includes(id)
+  if (view.turn && (canNudge(view.turn) || sent(view.turn))) {
+    return btn('nudge', icon('bell', 17) + (sent(view.turn) ?
+      t('Nudge sent', 'Το σκούντημα στάλθηκε') : t('Nudge', 'Σκούντημα')), 'mini',
+      `data-id="${esc(view.turn)}" ${sent(view.turn) ? 'disabled' : ''}`)
+  }
   if (!seats?.length || solo()) return ''
   const left = seats.filter(p => !p.submitted).length
   const message = t(`Waiting for ${left} of ${seats.length} players`,
@@ -1103,11 +1201,18 @@ function roundProgress() {
     <span role="status">${message}</span>
     <div class="round-faces">${seats.map(({id, submitted}) => {
       const p = byId(id)
+      const active = canNudge(id)
+      const badge = submitted ? icon('check', 12) : active || sent(id) ? icon('bell', 13) : ''
+      const face = `<span>${avatar(p.name, p.avatar)}<i>${badge}</i></span><bdi>${esc(p.name)}</bdi>`
+      if (active) return btn('nudge', face, 'round-face nudge',
+        `data-id="${esc(id)}" ${title(t('Nudge', 'Σκούντημα') + ' · ' + p.name)}`)
       const state = submitted ? t('Submitted', 'Έπαιξε') : t('Thinking', 'Σκέφτεται')
-      return `<span class="round-face${submitted ? ' sent' : ''}" role="img" ${title(p.name + ' · ' + state)}>
-        <span>${avatar(p.name, p.avatar)}<i>${submitted ? icon('check', 12) : ''}</i></span>
-        <bdi>${esc(p.name)}</bdi></span>`
+      const status = sent(id) ? t('Nudge sent', 'Το σκούντημα στάλθηκε') : state
+      return `<span class="round-face${submitted ? ' sent' : sent(id) ? ' nudged' : ''}" role="img"
+        ${title(p.name + ' · ' + status)}>${face}</span>`
     }).join('')}</div>
+    ${!local && view.nudgeTargets?.length ? `<small>${t('Tap a bell to nudge. It takes three players.',
+      'Πάτα το καμπανάκι για σκούντημα. Χρειάζονται τρεις παίκτες.')}</small>` : ''}
   </div>`
 }
 function playing() {
@@ -1124,7 +1229,7 @@ function playing() {
   } else if (p.spectator) body = `<h2>${t('Spectating', 'Παρακολούθηση')}</h2>`
   else if (local && pass?.done) {
     body = `<h2>${
-      p.latest === null || p.submitted ? t('Guess sealed', 'Η προσπάθεια καταχωρίστηκε') : ratio(p.latest)
+      p.latest === null || p.submitted ? t('Guess sealed', 'Η προσπάθεια υποβλήθηκε') : ratio(p.latest)
     }</h2>
     <p>${
       p.submitted
@@ -1143,7 +1248,7 @@ function playing() {
       p.eliminated
         ? t('No guesses left', 'Τέλος προσπαθειών')
         : p.submitted
-        ? t('Guess submitted', 'Η προσπάθεια καταχωρίστηκε')
+        ? t('Guess submitted', 'Η προσπάθεια υποβλήθηκε')
         : t('Up next', 'Παίζει τώρα') + ' · ' + esc(byId(view.turn)?.name)
     }</h2>`}
   return `<div class="layout"><div class="stack">
@@ -1162,6 +1267,43 @@ function playing() {
     ${reactionStrip()}</section>
     ${historyPane()}</div><div class="stack">${board()}${tournamentPanel()}${statsLink()}</div></div>`
 }
+function personalResult(player) {
+  if (view.phase !== 'ended' || !player?.rank || player.id === view.dealer || player.spectator || player.waiting) return ''
+  const rounds = ['round', 'turn'].includes(view.settings.mode)
+  const last = player.history.at(-1)
+  if (!last || (rounds && last.round !== view.round)) {
+    return `<p class="tiny">${rounds
+      ? t(`No guess from you in round ${view.round}.`, `Δεν έπαιξες στον γύρο ${view.round}.`)
+      : t('You didn’t submit a guess.', 'Δεν έστειλες προσπάθεια.')}</p>`
+  }
+  const label = last.winning ? t('You got it!', 'Το βρήκες!')
+    : rounds ? t('Your guess · Round ', 'Η προσπάθειά σου · Γύρος ') + view.round
+    : t('Your last guess', 'Η τελευταία σου προσπάθεια')
+  return `<div class="my-result"><span>${label} <strong>${ratio(last.score)}</strong></span>
+    ${last.winning ? '' : slots(last.guess, view.settings.length)}</div>`
+}
+
+function compareSeats() {
+  if (!local || solo() || view.phase !== 'ended') return
+  const players = view.players.filter(p => p.rank && p.id !== view.dealer && !p.spectator)
+  modal(t('Compare guesses', 'Σύγκριση προσπαθειών'), `<p>${
+    t('Pass the device to each player. Tap your own name to see your guess.',
+      'Δώστε τη συσκευή σε κάθε παίκτη. Πάτησε το όνομά σου για να δεις την προσπάθειά σου.')
+  }</p><div class="compare-seats">${players.map(p =>
+    btn('compare-seat', avatar(p.name, p.avatar) + '<bdi>' + esc(p.name) + '</bdi>', 'mini', `data-id="${esc(p.id)}"`)
+  ).join('')}</div>`)
+}
+
+function showSeatResult(id) {
+  if (!local || solo() || view.phase !== 'ended' || !byId(id)?.rank || id === view.dealer) return
+  const player = local.view(id).players.find(p => p.id === id)
+  modal(esc(player.name), `<div class="private-result reveal center">
+    <p>${t('The secret code', 'Ο μυστικός κωδικός')}</p>${slots(view.secret, view.settings.length)}
+    ${personalResult(player)}
+    ${primary('compare-seats', t('Hide and pass', 'Απόκρυψη και πάσα'), 'lock')}
+  </div>`)
+}
+
 function ended() {
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   const rematch = admin() && !activeTournament()
@@ -1173,12 +1315,13 @@ function ended() {
     ${view.dealerWin ? `<strong class="aqua">${t('The dealer defended the code!', 'Ο dealer κράτησε τον κωδικό μυστικό!')}</strong>` : ''}
     ${awards()}
     ${tournamentPanel()}
-    <p>${
-    view.champions.length && view.settings.target > 1
-      ? t('Series won by ', 'Τίτλος σειράς · ') + names(view.champions)
-      : t('The secret code', 'Ο μυστικός κωδικός')
-  }</p>
-    ${slots(view.secret, view.settings.length)}${timers()}
+    ${view.champions.length && view.settings.target > 1
+      ? `<p>${t('Series won by ', 'Τίτλος σειράς · ')}${names(view.champions)}</p>` : ''}
+    <p>${t('The secret code', 'Ο μυστικός κωδικός')}</p>
+    ${slots(view.secret, view.settings.length)}
+    ${local && !solo() ? btn('compare-seats', icon('lock', 16) + t('My guess', 'Η προσπάθειά μου'), 'mini')
+      : personalResult(me())}
+    ${timers()}
     ${spotlight()}${playfulTitles()}${poll()}
     ${rematch ? primary('rematch', !local && view.poll ? t('Start rematch', 'Ξεκίνα ρεβάνς') : t('Rematch', 'Ρεβάνς'), 'replay') +
       `<small class="rematch-hint">${view.settings.auto
@@ -1202,11 +1345,11 @@ function ended() {
     ${view.settings.achievements ? btn('collection',icon('medal',17)+collectionTitle(),'mini share-results') : ''}
     ${reactionStrip()}</section>
     ${historyPane()}</div><div class="stack">${final ? nightCard() : ''}${board()}
-    <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}</section>
+    <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}${shareTableButton()}</section>
     </div></div>`
 }
 function celebrate() {
-  feedback(true)
+  feedback('win')
   const bits = document.createElement('div')
   bits.className = 'confetti'
   bits.innerHTML = list(
@@ -1226,7 +1369,7 @@ function render() {
   const privacy = local && pass?.hidden
   document.body.classList.toggle('in-play',
     !!(privacy || secretSetup || view?.phase === 'playing' || view?.phase === 'paused'))
-  stage.innerHTML = !view ? home() : privacy
+  stage.innerHTML = !view ? home() : view.waiting || view.arrivedAfterGame ? waitingRoom() : privacy
     ? `<section class="pane center solo handoff">
     ${icon('lock', 40)}<p>${t('Pass the device to', 'Δώσε τη συσκευή στον παίκτη')}</p>
     <h2>${playerFace(me())} ${esc(me().name)}</h2>
@@ -1247,6 +1390,7 @@ function render() {
 }
 function receive(next) {
   const first = !view
+  const promoted = view?.waiting && !next.waiting
   const freshReaction = next.reaction && !first &&
     (view.reaction?.at !== next.reaction.at || view.reaction?.id !== next.reaction.id)
   const phaseChange = view?.phase !== next.phase
@@ -1258,7 +1402,7 @@ function receive(next) {
     next.phase === 'playing' && next.host === view.host && next.round === view.round &&
     next.step === view.step && !$('.banner') && $('#editor') &&
     self(view).canGuess && self(next).canGuess && self(view).attempts === self(next).attempts
-  if (phaseChange || editorChanged) {
+  if (phaseChange || editorChanged || promoted) {
     $('#toast').className = ''
     if (next.phase !== 'paused' && view?.phase !== 'paused') resetEntry()
     secretSetup = false
@@ -1272,14 +1416,14 @@ function receive(next) {
   if (first || editorChanged || view.game !== next.game ||
       (phaseChange && !['paused','playing'].includes(next.phase))) drafts.clear()
   view = next
-  if (phaseChange && next.phase === 'ended' && !solo()) rememberChampions(next)
+  if (!next.waiting && !next.arrivedAfterGame && phaseChange && next.phase === 'ended' && !solo()) rememberChampions(next)
   topIds = new Set(solo() ? [] : leaders(view.players).map(p => p.id))
   if (!drafts.has(next.me)) drafts.set(next.me, new Draft(next.settings.length, next.settings.repeats))
   draft = drafts.get(next.me)
   if (!local && phaseChange && next.phase === 'lobby' && next.rematch && next.dealer === next.me) secretSetup = true
   if (next.settings.achievements) collectBadges()
   updateTurn()
-  if (freshReaction) showReaction(next.reaction)
+  if (!next.waiting && freshReaction) showReaction(next.reaction)
   if (scoreUpdate) {
     $('#board').outerHTML = board()
     const progress = $('#round-progress')
@@ -1298,10 +1442,15 @@ function receive(next) {
   }
   if (!local && first) {
     history.replaceState(null, '', inviteLink())
+    nick = me().name
     if (me().avatar == null) net.send({ type: 'avatar', avatar: face })
   }
   render()
-  if (!first && phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
+  if (promoted && !next.arrivedAfterGame) {
+    globalThis.scrollTo(0, 0)
+    toast(t('You’re in! 👋', 'Μπήκες στο παιχνίδι! 👋'))
+  }
+  if (!next.waiting && !next.arrivedAfterGame && !first && phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
 }
 function status(s) {
   chat.status(s)
@@ -1437,7 +1586,12 @@ function preferences() {
     t('Preferences', 'Προτιμήσεις'),
     `
     ${toggle('sound', t('Sound effects', 'Ηχητικά εφέ'), sound)}
-    ${'vibrate' in navigator ? toggle('buzz', t('Vibration', 'Δόνηση'), buzz) : ''}
+    ${'vibrate' in navigator ? toggle('buzz', t('Game vibration', 'Δόνηση παιχνιδιού'), buzz) : ''}
+    ${btn('nudges', t('Group nudges', 'Σκουντήματα') + ' <b class="aqua">' +
+      (nudges === 'vibrate' ? t('With vibration', 'Με δόνηση') : nudges === 'off'
+        ? t('Off', 'Κλειστά') : t('On screen', 'Στην οθόνη')) + '</b>', 'big navy')}
+    <p class="tiny">${t('Three players can nudge you once per round or turn. Tap to change how you’re notified.',
+      'Τρεις παίκτες μπορούν να σε σκουντήσουν μία φορά ανά γύρο ή σειρά. Πάτα για να αλλάξεις την ειδοποίηση.')}</p>
     ${canNotify() ? toggle('turn-alerts', t('Turn notifications', 'Ειδοποιήσεις σειράς'), systemAlerts) : ''}
     <p class="tiny">${!canNotify() ? t('Turn alerts appear in the game on this device.', 'Σε αυτή τη συσκευή η ειδοποίηση σειράς εμφανίζεται μέσα στο παιχνίδι.')
       : Notification.permission === 'denied' ? t('To get system alerts, allow notifications in your browser settings.', 'Για ειδοποιήσεις συστήματος, δώσε άδεια από τις ρυθμίσεις του browser.')
@@ -1491,14 +1645,17 @@ function submitCode() {
   if (secretSetup) send({ type: 'start', secret: draft.code })
   else send({ type: 'guess', guess: draft.code })
 }
-function leave() {
+function leave(permanent = false) {
   nextReaction = 0
   screen = 'home'
   room = ''
   pass = null
   local = null
   localNames = ['', '']
-  if (net.status !== 'closed') net.close()
+  if (net.status !== 'closed') {
+    if (permanent || me()?.spectator) net.close()
+    else net.stepAway()
+  }
   else status('closed')
 }
 document.addEventListener('input', (e) => {
@@ -1526,7 +1683,7 @@ document.addEventListener('keydown', (e) => {
     $('.chat-trigger')?.focus({preventScroll:true})
     return
   }
-  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target.closest?.('a')) return
   if (e.key === 'Enter' && ['nick', 'code'].includes(e.target.id)) {
     return enter(screen === 'join' ? 'connect' : 'create')
   }
@@ -1564,7 +1721,8 @@ document.addEventListener('click', async (e) => {
   const button = e.target.closest('[data-act]')
   if (!button) return
   const { act, value, id } = button.dataset
-  if (act !== 'sound') feedback()
+  if (act !== 'sound') feedback(act === 'mystery' ? 'mystery' :
+    ['shuffle', 'shuffle-local', 'random'].includes(act) ? 'dice' : '')
   switch (act) {
     case 'coffee':
       support.show()
@@ -1586,6 +1744,18 @@ document.addEventListener('click', async (e) => {
       buzz = !buzz
       save('buzz', buzz ? 'on' : 'off')
       preferences()
+      break
+    case 'nudges':
+      nudges = nudgeModes[(nudgeModes.indexOf(nudges) + 1) % nudgeModes.length]
+      save('nudges', nudges)
+      preferences()
+      dialog.querySelector('[data-act=nudges]').focus({ preventScroll: true })
+      break
+    case 'nudge':
+      if (!local && view?.nudgeTargets?.includes(id) && net.send({ type: 'nudge', id })) {
+        button.disabled = true
+        toast(t('Nudge sent. Three players trigger the alert.', 'Το σκούντημα στάλθηκε. Στα τρία εμφανίζεται ειδοποίηση.'))
+      }
       break
     case 'preferences':
       preferences()
@@ -1655,7 +1825,13 @@ document.addEventListener('click', async (e) => {
       enter(act)
       break
     case 'cancel':
-      net.close()
+      net.stepAway()
+      break
+    case 'rejoin':
+      if (!net.rejoin(id, value)) {
+        render()
+        error('sessionExpired')
+      }
       break
     case 'solo':
       newSolo()
@@ -1687,6 +1863,15 @@ document.addEventListener('click', async (e) => {
       newLocal()
       break
     case 'leave':
+      if (!local && !me().spectator) {
+        modal(t('Leave the room?', 'Έξοδος από το δωμάτιο;'), `
+          <p>${t('Return in this browser to keep your name and score. Empty rooms close after five minutes.',
+            'Επίστρεψε από αυτόν τον browser με το ίδιο όνομα και σκορ. Αν φύγουν όλοι, το δωμάτιο κλείνει σε πέντε λεπτά.')}</p>
+          ${primary('exit', t('Leave and keep my seat', 'Έξοδος με διατήρηση θέσης'), 'exit')}
+          ${btn('close', t('Stay here', 'Παραμονή'), 'big navy')}
+          ${net.status === 'connected' ? btn('confirm-forget', t('Leave permanently', 'Οριστική αποχώρηση'), 'plain') : ''}`)
+        break
+      }
       confirmAction(
         'exit',
         local ? t('End this session?', 'Λήξη της σειράς;') : t('Leave the room?', 'Έξοδος από το δωμάτιο;'),
@@ -1694,6 +1879,13 @@ document.addEventListener('click', async (e) => {
       break
     case 'exit':
       leave()
+      break
+    case 'confirm-forget':
+      confirmAction('forget-seat', t('Delete your score and give up your seat?', 'Να διαγραφούν το σκορ και η θέση σου;'))
+      break
+    case 'forget-seat':
+      if (net.status !== 'connected') return error('network')
+      leave(true)
       break
     case 'copy':
       await copy()
@@ -1722,11 +1914,20 @@ document.addEventListener('click', async (e) => {
     case 'results':
       await previewResults()
       break
+    case 'compare-seats':
+      compareSeats()
+      break
+    case 'compare-seat':
+      showSeatResult(id)
+      break
+    case 'score-image':
+      await previewResults(value)
+      break
     case 'night':
       modal(t('Night recap', 'Ανασκόπηση βραδιάς'), nightCard())
       break
     case 'night-image':
-      await previewResults(true)
+      await previewResults('night')
       break
     case 'vote':
       if (!local && view.poll && !me().spectator) {
@@ -1741,7 +1942,7 @@ document.addEventListener('click', async (e) => {
       send({ type: 'cancelTournament' })
       break
     case 'stats':
-      modal(statsTitle(), statsTable() + nightButton())
+      modal(statsTitle(), statsTable() + nightButton() + shareTableButton())
       break
     case 'react':
       if (Date.now() >= nextReaction && send({ type: 'react', emoji: value })) {

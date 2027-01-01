@@ -15,10 +15,16 @@ const methods = [
 
 export function createSupport(card, t) {
   const title = () => t('Buy us a coffee?', 'Κερνάς έναν καφέ;')
-  const button = () => `<button type="button" class="coffee-btn" data-act="coffee"
+  const footer = () => `<div class="support-row">
+    <a class="sponsor-link" href="https://mrpharmacy.gr/" target="_blank" rel="sponsored noopener noreferrer">
+      <img src="assets/mrpharmacy.png" width="40" height="40" alt="">
+      <span><small>${t('Our sponsor', 'Χορηγός μας')}</small>Mr.Pharmacy</span>${icon('external', 13)}
+    </a>
+    <button type="button" class="coffee-btn" data-act="coffee"
     aria-haspopup="dialog" aria-controls="supportCard" aria-label="${title()}">
     ${icon('coffee', 21)}<span aria-hidden="true">${title()}</span>
-  </button>`
+    </button>
+  </div>`
 
   function method({ id, name, file, value, button, scheme }) {
     const coffee = id === 'coffee'
@@ -90,5 +96,5 @@ export function createSupport(card, t) {
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) card.close()
   })
 
-  return { button, show, get open() { return card.open }, close() { if (card.open) card.close() } }
+  return { footer, show, get open() { return card.open }, close() { if (card.open) card.close() } }
 }

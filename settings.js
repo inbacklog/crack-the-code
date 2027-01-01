@@ -122,8 +122,8 @@ const ruleHelp = {
     'Οι επισκέπτες μπορούν να παρακολουθούν χωρίς να μαντεύουν. Ισχύουν και για εκείνους οι κανόνες ορατότητας.',
   ],
   lateJoin: [
-    'Allow new players into a running game if the room is unlocked. Existing players can reconnect either way.',
-    'Επίτρεψε νέους παίκτες ενώ παίζετε, εφόσον το δωμάτιο είναι ξεκλείδωτο. Οι ήδη συνδεδεμένοι μπορούν πάντα να επανασυνδεθούν.',
+    'Off by default. New players wait for the next round, or the next game in Free-for-all and Survival. Turn on for immediate entry. Lock the room to stop new arrivals. Returning players keep their seats.',
+    'Αρχικά οι νέοι παίκτες περιμένουν τον επόμενο γύρο ή την επόμενη παρτίδα στο Ελεύθερο και στην Επιβίωση. Ενεργοποίησέ το για άμεση είσοδο. Κλείδωσε το δωμάτιο για να σταματήσουν οι νέες είσοδοι. Οι παλιοί παίκτες κρατούν τη θέση τους.',
   ],
 }
 
@@ -267,7 +267,7 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
       <div class="rule-grid">
         ${number('maxPlayers', t('Player limit including dealer', 'Όριο παικτών μαζί με τον dealer'), 2, 32)}
         ${toggle('spectators', t('Allow spectators', 'Επιτρέπονται θεατές'))}
-        ${toggle('lateJoin', t('Allow joining during play', 'Είσοδος κατά την παρτίδα'))}
+        ${toggle('lateJoin', t('Skip the waiting list', 'Είσοδος χωρίς αναμονή'))}
       </div>
     </details>`}
   </fieldset></div>

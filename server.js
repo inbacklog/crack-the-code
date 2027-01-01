@@ -123,7 +123,7 @@ function broadcast(room) {
 // by the sender. No game mutation, Redis write, replay or shared message log.
 function chat(room, seat, value, at) {
   const sender = room.game.players.get(seat.id);
-  if (!sender?.online) return;
+  if (!sender?.online || sender.waiting) return;
   if (throttle(seat.chatBudget ??= {}, 5, 1000)) {
     return send(seat.socket, { op: 'chatError', error: 'rateLimit' });
   }
@@ -131,7 +131,9 @@ function chat(room, seat, value, at) {
   if (!text) return send(seat.socket, { op: 'chatError', error: 'badChat' });
   const { id, name, avatar } = sender;
   const packet = { op: 'chat', message: { id, name, avatar, text, at } };
-  for (const recipient of room.seats.values()) send(recipient.socket, packet);
+  for (const recipient of room.seats.values()) {
+    if (!room.game.players.get(recipient.id)?.waiting) send(recipient.socket, packet);
+  }
 }
 
 function errorCode(error) {
@@ -214,13 +216,14 @@ function attach(socket) {
     const { game } = room;
     const before = game.version;
     game.tick();
+    let event;
     try {
-      if (action.type === 'guess' && game.phase === 'playing' && receivedAt < game.startedAt) {
+      if ((action.type === 'guess' || action.type === 'nudge') && game.phase === 'playing' && receivedAt < game.startedAt) {
         throw Error('notPlaying');
       }
       if (action.type === 'guess' && (action.game !== game.game || action.round !== game.round ||
           action.step !== game.step)) throw Error('notTurn');
-      game.act(seat.id, action);
+      event = game.act(seat.id, action);
       room.activeAt = Date.now();
     } catch (error) {
       seat.error = errorCode(error);
@@ -228,6 +231,13 @@ function attach(socket) {
     await commit(room);
     send(socket, { op: 'ack', seq, error: seat.error });
     if (game.version !== before) broadcast(room);
+    // The threshold is committed with the votes, but the alert is ephemeral.
+    // Only the intended current socket receives it, never a replay on resume.
+    if (event?.nudge) {
+      send(room.seats.get(event.nudge)?.socket, {
+        op: 'nudge', game: game.game, round: game.round, step: game.step,
+      });
+    }
   }
 
   socket.onmessage = ({ data }) => {

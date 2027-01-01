@@ -13,6 +13,7 @@ export const reactions = Object.freeze(['👏', '🔥', '🎉', '😄', '🤯', 
 const reactionCooldown = 2000
 const reactionLifetime = 2500
 const partyCooldown = 8000
+const nudgeThreshold = 3
 const extraKeys = { easy: 0, medium: 2, hard: 5 }
 const numbers = '0123456789'
 const english = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -119,8 +120,10 @@ function resetPlayer(p) {
   p.pending = null
   p.nextGuess = 0
   p.played = false
+  p.arrivedAfterGame = false
   p.rematchVote = false
   p.partyReaction = null
+  p.nudgedBy = []
 }
 
 export class Game {
@@ -166,10 +169,73 @@ export class Game {
   get inTournament() { return this.tournament && !this.tournament.finished && !this.tournament.cancelled }
   get pollOpen() { return this.phase === 'ended' && !this.inTournament }
   get limit() { return this.settings.attempts || (this.settings.mode === 'survival' ? 6 : 0) }
-  get members() { return [...this.players.values()].filter(p => !p.spectator) }
+  // A queued seat counts against capacity, never against a deadline or vote.
+  get participants() { return [...this.players.values()].filter(p => !p.spectator) }
+  get members() { return this.participants.filter(p => !p.waiting) }
   get competitors() { return this.members.filter(p => p.id !== this.dealer) }
   get available() { return this.competitors.filter(p => p.online && !this.exhausted(p)) }
   exhausted(p) { return this.limit > 0 && p.history.length >= this.limit }
+
+  get queueUntil() {
+    if (this.inTournament) return 'tournament'
+    if (this.phase !== 'playing' && this.phase !== 'paused') return null
+    if (this.settings.lateJoin) return null
+    return !this.tournament && ['round', 'turn'].includes(this.settings.mode) ? 'round' : 'game'
+  }
+
+  admitQueue() {
+    for (const p of this.players.values()) {
+      if (!p.waiting) continue
+      p.waiting = false
+      p.arrivedAfterGame = this.phase === 'ended'
+      p.played = p.online && this.phase === 'playing' && !this.countingDown
+    }
+  }
+
+  // If the whole table leaves, the remaining queue must not be stranded
+  // behind an admin-only button, nor inherit access to the abandoned deal.
+  recoverQueue() {
+    const queued = this.participants.filter(p => p.waiting)
+    if (!queued.length) return false
+    const next = queued.find(p => p.online) || queued[0]
+    this.host = this.chosen = next.id
+    if (this.tournament) {
+      this.tournament = null
+      this.settings.tournament = false
+    }
+    if (this.champions.length) for (const p of this.members) p.wins = 0
+    this.game++
+    this.resetGame()
+    this.admitQueue()
+    return true
+  }
+
+  // Only people already waiting on someone else's move get a nudge button.
+  // Keep the voters on each seat, never in another player's public row.
+  nudgeOptions(id) {
+    const options = { nudgeTargets: [], nudged: [] }
+    if (this.phase !== 'playing' || this.countingDown) return options
+    const active = this.available
+    if (active.length <= nudgeThreshold) return options
+    const sender = active.find(p => p.id === id)
+    const round = this.settings.mode === 'round'
+    if (!sender || !(round ? sender.pending : this.settings.mode === 'turn' && id !== this.turn)) return options
+    for (const p of active) {
+      if (round ? p.pending : p.id !== this.turn) continue
+      const votes = p.nudgedBy || []
+      if (votes.includes(id)) options.nudged.push(p.id)
+      else if (votes.length < nudgeThreshold) options.nudgeTargets.push(p.id)
+    }
+    return options
+  }
+
+  removeNudgeVote(id) {
+    // Drop unconfirmed votes from absent seats. Once sent, the alert stays
+    // consumed even if a voter or the recipient reconnects in the same wait.
+    for (const p of this.players.values()) {
+      if (p.nudgedBy?.length < nudgeThreshold) p.nudgedBy = p.nudgedBy.filter(v => v !== id)
+    }
+  }
 
   join(id, name, spectator = false) {
     this.tick()
@@ -182,22 +248,22 @@ export class Game {
     check(!others.some(p => p.name.toUpperCase() === name.toUpperCase()), 'nameTaken')
     if (spectator) {
       check(this.settings.spectators && this.host, 'spectatorsOff')
-      check(others.length - this.members.length < 32, 'roomFull')
+      check(others.length - this.participants.length < 32, 'roomFull')
     } else {
-      check(!this.inTournament, 'inProgress')
-      check(!['playing', 'paused'].includes(this.phase) || this.settings.lateJoin, 'inProgress')
-      check(this.members.length < this.settings.maxPlayers, 'roomFull')
+      check(this.participants.length < this.settings.maxPlayers, 'roomFull')
     }
+    const waiting = !spectator && !!this.queueUntil
     const p = {
-      id, name, avatar: null, online: true, spectator, ready: false, order: ++this.sequence,
+      id, name, avatar: null, online: true, spectator, waiting, ready: false, order: ++this.sequence,
       wins: 0, points: 0, games: 0, totalGuesses: 0, fastestSolve: null, lastReactionAt: null,
       firstTryWins: 0, dealerWins: 0, solveWins: 0, solveTries: 0,
       streak: 0, bestStreak: 0, badges: []
     }
     resetPlayer(p)
+    if (!spectator && !waiting && this.phase === 'ended') p.arrivedAfterGame = true
     this.players.set(id, p)
-    if (!spectator && !this.host) this.host = id
-    if (!spectator && !this.chosen && this.phase === 'lobby') this.chosen = id
+    if (!spectator && !waiting && !this.host) this.host = id
+    if (!spectator && !waiting && !this.chosen && this.phase === 'lobby') this.chosen = id
     this.sync(Date.now())
     this.version++
   }
@@ -207,6 +273,7 @@ export class Game {
     if (!p?.online) return
     p.online = p.ready = false
     p.partyReaction = null
+    this.removeNudgeVote(id)
     p.offlineAt = Date.now()
     this.sync(p.offlineAt)
     this.version++
@@ -223,11 +290,16 @@ export class Game {
 
   leave(id) {
     if (!this.players.delete(id)) return
+    this.removeNudgeVote(id)
     if (this.inTournament && this.tournament.roster.includes(id)) {
       if (this.phase === 'lobby') {
         this.tournament = null
         this.settings.tournament = false
-      } else this.tournament.cancelled = true
+        this.admitQueue()
+      } else {
+        this.tournament.cancelled = true
+        if (this.phase === 'ended') this.admitQueue()
+      }
     }
     if (this.reaction?.id === id) this.reaction = null
     if (id === this.host) this.host = (this.members.find(p => p.online) || this.members[0])?.id || null
@@ -237,6 +309,7 @@ export class Game {
     const now = Date.now()
     if (this.phase === 'paused' && !this.competitors.length) this.finish(now)
     this.sync(now)
+    if (!this.members.length) this.recoverQueue()
     this.version++
   }
 
@@ -244,11 +317,25 @@ export class Game {
     this.tick()
     const p = this.players.get(id)
     check(p?.online && (!p.spectator || ['avatar', 'react'].includes(action?.type)), 'forbidden')
+    check(!p.waiting || action?.type === 'avatar', 'forbidden')
     check(action && typeof action === 'object')
     const admin = id === this.host || id === this.dealer
     const lobby = this.phase === 'lobby'
     const now = Date.now()
+    let event
     switch (action.type) {
+      case 'nudge': {
+        check(this.phase === 'playing' && !this.countingDown, 'notPlaying')
+        check(action.game === this.game && action.round === this.round && action.step === this.step, 'notTurn')
+        const { nudgeTargets, nudged } = this.nudgeOptions(id)
+        if (nudged.includes(action.id)) return
+        check(nudgeTargets.includes(action.id), 'forbidden')
+        const target = this.players.get(action.id)
+        const votes = target.nudgedBy ??= []
+        votes.push(id)
+        if (votes.length === nudgeThreshold) event = { nudge: target.id }
+        break
+      }
       case 'react': {
         check(reactions.includes(action.emoji))
         check(p.lastReactionAt === null || now - p.lastReactionAt >= reactionCooldown, 'cooldown')
@@ -270,7 +357,7 @@ export class Game {
         break
       }
       case 'avatar':
-        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 28)
+        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 32)
         p.avatar = action.avatar
         break
       case 'vote':
@@ -287,8 +374,8 @@ export class Game {
       case 'settings': {
         check(admin && lobby && !this.inTournament, 'forbidden')
         const s = configure({ ...defaults, ...this.settings, ...this.manual }, action.settings)
-        check(s.maxPlayers >= this.members.length &&
-          (s.spectators || this.players.size === this.members.length), 'badSettings')
+        check(s.maxPlayers >= this.participants.length &&
+          (s.spectators || this.players.size === this.participants.length), 'badSettings')
         if (s.target !== this.settings.target && this.members.some(m => m.wins >= s.target)) {
           for (const m of this.members) m.wins = 0
         }
@@ -326,6 +413,7 @@ export class Game {
         check(lobby && id === this.host && this.inTournament, 'forbidden')
         this.tournament = null
         this.settings.tournament = false
+        this.admitQueue()
         break
       case 'start': {
         check(lobby && id === (this.dealer || this.host), 'forbidden')
@@ -386,7 +474,7 @@ export class Game {
         // tournament games can only advance with "again".
         if (action.type === 'rematch') {
           check(!this.inTournament && action.game === this.game, 'forbidden')
-          check(this.members.filter(p => p.online).length >= (this.settings.auto ? 1 : 2), 'notEnough')
+          check(this.participants.filter(p => p.online).length >= (this.settings.auto ? 1 : 2), 'notEnough')
         }
         if (this.inTournament) {
           const tour = this.tournament
@@ -394,6 +482,7 @@ export class Game {
           tour.replay = false
           this.chosen = tour.roster[tour.index - 1]
         } else {
+          this.admitQueue()
           this.rotate()
           if (this.tournament?.cancelled) this.settings.tournament = false
           this.tournament = null
@@ -411,6 +500,7 @@ export class Game {
         throw new Error('invalid')
     }
     this.version++
+    return event
   }
 
   rollSurprise() {
@@ -542,9 +632,13 @@ export class Game {
     this.choices = ''
     this.gameEnd = this.roundEnd = 0
     this.turn = null
+    // A winning guess can close the round and the game together. Welcome
+    // the queue to chat and the rematch vote immediately, after all scoring.
+    if (this.host && !this.inTournament) this.admitQueue()
   }
 
   startClock(now) {
+    for (const p of this.players.values()) p.nudgedBy = []
     // A turn may be reassigned before GO if a device disconnects.
     this.roundEnd = this.settings.roundTime ? Math.max(this.startedAt, now) + this.settings.roundTime * 1000 : 0
   }
@@ -553,6 +647,7 @@ export class Game {
     this.reveal()
     if (this.winners.length || this.competitors.every(p => this.exhausted(p))) return this.finish(now, true)
     this.round++
+    if (this.queueUntil === 'round') this.admitQueue()
     this.startClock(now)
   }
 
@@ -562,6 +657,7 @@ export class Game {
     if (!next && active.length) {
       next = active[0]
       this.round++
+      if (this.queueUntil === 'round') this.admitQueue()
     }
     this.turn = next?.id || null
     if (next) {
@@ -608,6 +704,9 @@ export class Game {
       if (replacement) {
         this.host = replacement.id
         this.version++
+      } else if (this.members.every(p => absent(p.id)) && this.participants.some(p => p.waiting && p.online) &&
+          this.recoverQueue()) {
+        this.version++
       }
     }
     if (!this.inTournament && this.phase === 'lobby' && absent(this.dealer) && this.players.get(this.host)?.online) {
@@ -636,11 +735,13 @@ export class Game {
     check(this.players.has(id), 'notFound')
     const now = Date.now()
     const extra = this.phase === 'paused' ? now - this.stoppedAt : 0
+    const waiting = this.players.get(id).waiting ? this.queueUntil || 'game' : null
     const ended = this.phase === 'ended'
-    const full = id === this.dealer || ended
+    const arrivedAfterGame = !!this.players.get(id).arrivedAfterGame
+    const full = !waiting && !arrivedAfterGame && (id === this.dealer || ended)
     const showAllHistory = id === this.dealer || this.settings.visibility === 'public' ||
       (ended && this.settings.revealHistory)
-    const hidden = !full && this.settings.visibility === 'private'
+    const hidden = !!waiting || arrivedAfterGame || (!full && this.settings.visibility === 'private')
     const compare = (a, b) => {
       const wonA = this.winners.includes(a.id), wonB = this.winners.includes(b.id)
       if (wonA || wonB) return Number(wonB) - Number(wonA)
@@ -661,7 +762,7 @@ export class Game {
     })
     // Keep sealed submissions in the count if a player disconnects after guessing.
     // Only the seat and submission flag are shared, even in a private room.
-    const roundProgress = this.settings.mode === 'round' && ['playing', 'paused'].includes(this.phase)
+    const roundProgress = !waiting && this.settings.mode === 'round' && ['playing', 'paused'].includes(this.phase)
       ? this.competitors.filter(p => !this.exhausted(p) && (p.online || p.pending))
         .map(p => ({ id: p.id, submitted: !!p.pending }))
       : null
@@ -672,7 +773,7 @@ export class Game {
       const own = id === p.id
       const visible = own || !hidden
       const history = []
-      if (own || showAllHistory || ended) {
+      if (!waiting && !arrivedAfterGame && (own || showAllHistory || ended)) {
         for (const { guess, score, round, at, winning } of p.history) {
           if (!own && !showAllHistory && !winning) continue
           history.push({ guess, score, round, at, winning })
@@ -686,7 +787,8 @@ export class Game {
       }
       const rank = ranks.get(p.id)
       return {
-        id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator, ready: p.ready,
+        id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator,
+        waiting: !!p.waiting, arrivedAfterGame: !!p.arrivedAfterGame, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
         firstTryWins: p.firstTryWins ?? 0, dealerWins: p.dealerWins ?? 0,
         solveWins: p.solveWins ?? 0, solveTries: p.solveTries ?? 0,
@@ -699,23 +801,23 @@ export class Game {
         best: visible ? p.best : null,
         latest: visible ? p.history.at(-1)?.score ?? null : null,
         eliminated: visible && this.exhausted(p) && !this.winners.includes(p.id),
-        submitted: !!p.pending, history,
+        submitted: !waiting && !!p.pending, history,
         nextGuess: own && p.nextGuess ? p.nextGuess + extra : 0,
         canGuess: own && !!rank && p.online && this.phase === 'playing' && !this.countingDown && !this.exhausted(p) &&
           !p.pending && (!this.turn || p.id === this.turn)
       }
     })
     return {
-      me: id, host: this.host, dealer: this.dealer, phase: this.phase,
+      me: id, host: this.host, dealer: this.dealer, phase: this.phase, waiting, arrivedAfterGame,
       rematch: !!this.rematch && id === this.dealer,
       poll: voters ? { yes: voters.filter(p => p.rematchVote).map(p => p.id), total: voters.length } : null,
       tournament: this.tournament ? structuredClone(this.tournament) : null,
       dealerWin: !!this.dealerWin, awards: ended ? structuredClone(this.awards || []) : [],
       manual: this.manual ? { ...this.manual } : null,
       settings: { ...this.settings }, countingDown: this.countingDown,
-      choices: this.countingDown ? '' : this.choices, locked: this.locked, now,
+      choices: waiting || this.countingDown ? '' : this.choices, locked: this.locked, now,
       reaction: this.reaction && now - this.reaction.at < reactionLifetime ? structuredClone(this.reaction) : null,
-      podium, roundProgress,
+      podium, roundProgress, ...this.nudgeOptions(id),
       startedAt: this.startedAt + extra,
       elapsed: this.phase === 'lobby' ? 0 : Math.max(0, (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt),
       gameEnd: this.gameEnd ? this.gameEnd + extra : 0, roundEnd: this.roundEnd ? this.roundEnd + extra : 0,

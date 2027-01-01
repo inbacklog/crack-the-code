@@ -815,6 +815,28 @@ dd {
   gap: 6px;
 }
 .round-face > span { position: relative; }
+.round-face.nudge { color: var(--gold); border-radius: 12px; }
+.round-face.nudge .avatar { box-shadow: 0 0 0 2px var(--gold); }
+.round-face:is(.nudge,.nudged) i {
+  background: var(--gold);
+  color: var(--deep);
+  width: 20px;
+  height: 20px;
+  border: none;
+}
+.round-face.nudged i { background: var(--muted); }
+.return-seat {
+  width: 100%;
+  min-height: 44px;
+  color: var(--aqua);
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+#waiting-room .avatar { width: 72px; height: 72px; font-size: 46px; }
+#waiting-room h2 { margin: 14px 0 8px; }
+.queue-list, #waiting-room bdi { overflow-wrap: anywhere; }
+.queue-list { margin-top: 12px; }
+.queue-list svg { display: inline-block; vertical-align: middle; }
 .round-face bdi {
   max-width: 100%;
   overflow: hidden;
@@ -1111,6 +1133,7 @@ dialog .big {
 }
 #toast {
   display: none;
+  pointer-events: none;
 }
 #toast.visible {
   display: block;

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { avatarCount } from '../assets/avatars.js'
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright')
 const options = { headless: true }
@@ -21,7 +22,7 @@ async function seat(name, profile, room, face, spectator = false) {
   await page.goto(url.href)
   await page.locator('#nick').fill(name)
   await click(page, 'avatar')
-  assert.equal(await page.locator('[data-act=face]').count(), 28)
+  assert.equal(await page.locator('[data-act=face]').count(), avatarCount)
   if (snapshots && !room) await page.screenshot({path:'test-results/night-faces.png'})
   await page.locator('[data-act=face][data-value="' + face + '"]').click()
   if (spectator) await page.locator('#spectate').check()
@@ -99,6 +100,7 @@ try {
   await b.locator('.spotlight').filter({hasText:'2 players'}).waitFor()
   assert.equal(await a.locator('.poll').count(),0)
   await submit(b,'5838')
+  assert.equal(await b.locator('.my-result').count(),0)
   await submit(a,'5832')
   for (const p of all) {
     await p.locator('#stage .night-card').waitFor()
@@ -109,16 +111,52 @@ try {
     assert.match(await p.locator('#stage [data-record=lucky]').innerText(),/2 νίκες με την πρώτη|2 first-try wins/)
     assert.equal(await p.locator('#stage .poll b').innerText(),'0/3')
   }
+  assert.equal(await host.locator('.my-result').count(), 0)
+  assert.equal(await watcher.locator('.my-result').count(), 0)
+  assert.equal(await a.locator('.my-result strong').textContent(), '4/4')
+  assert.equal(await b.locator('.my-result strong').textContent(), '3/4')
+  assert.equal(await b.locator('.my-result .slots').textContent(), '5838')
+  assert.equal(await b.locator('.reveal > .slots').textContent(), '5832')
+  assert.doesNotMatch(await a.locator('.reveal').textContent(), /5838/)
+  await fit(b,'comparison')
+  await b.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: {value: ({files}) => !!files},
+      share: {value: ({files}) => { globalThis.testShare = files.map(file => file.name) }},
+      clipboard: {value: {writeText: text => { globalThis.testCopy = text }}},
+    })
+  })
+  await click(b,'results')
+  for (const [kind,file] of [['game','2'],['series','series'],['night','night'],['totals','totals']]) {
+    const tab = b.locator(`.share-choices [data-value="${kind}"]`)
+    if (kind !== 'game') await tab.click()
+    assert.equal(await tab.getAttribute('aria-pressed'),'true')
+    await b.waitForFunction(()=>document.querySelector('.results-preview img')?.naturalWidth===1080)
+    await b.locator('.results-preview .gold').click()
+    assert.deepEqual(await b.evaluate(()=>globalThis.testShare), [`crack-the-code-${file}.png`])
+    await b.locator('.copy-results').click()
+    const text = await b.evaluate(()=>globalThis.testCopy)
+    assert.ok(text.includes('Ήρα') && !text.includes(room))
+    assert.doesNotMatch(text,/5838|5832|Theo|https?:/)
+    if (kind === 'totals') assert.match(text,/2\. Sam · 2 · 1/)
+    await fit(b, 'share-' + kind)
+  }
+  await click(b,'close')
   await fit(a,'final')
   await fit(host,'desktop')
   await poster(a,'winner-share')
   await click(host,'again')
   await a.locator('.roster .gold-crown').waitFor()
   await click(a,'stats')
+  await a.locator('#modal .share-table').click()
+  await a.locator('.results-preview a[download="crack-the-code-totals.png"]').waitFor()
+  assert.equal(await a.locator('.share-choices [data-value=game]').count(),0)
+  await click(a,'close')
+  await click(a,'stats')
   await click(a,'night')
   assert.equal(await a.locator('#modal .night-winners bdi').innerText(),'Ήρα')
   assert.deepEqual(errors,[])
-  console.log('Passed reversible rematch votes, spectator, reconnect, eight new avatars, crowns, awards, announcements, tied and single night winners and PNGs')
+  console.log('Passed reversible rematch votes, spectator, reconnect, avatar picker, crowns, awards, announcements, tied and single night winners and PNGs')
 } finally {
   await browser.close()
 }

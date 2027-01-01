@@ -36,6 +36,22 @@ const names = [
   ['Secret Weapon', 'Το Κρυφό Όπλο'],
   ['Queen of Chaos', 'Βασίλισσα του Χάους'],
   ['Suspicious Toast', 'Ύποπτο Τοστ'],
+  ['Pharma Llama', 'Λάμα Φαρμακοποιός'],
+  ['Sir Llamalot', 'Σερ Λάμαλοτ'],
+  ['Sleepy Capybara', 'Καπιμπάρα σε Σιέστα'],
+  ['Sushi Sensei', 'Δάσκαλος Σούσι'],
+  ['Karaoke Cactus', 'Κάκτος Καραόκε'],
+  ['Feta Accompli', 'Φέτα Τετελεσμένη'],
+  ['The Gyro Hero', 'Σούπερ Γύρος'],
+  ['Count Snackula', 'Κόμης Σνάκουλας'],
+  ['Zero Clues', 'Ιδέα Δεν Έχω'],
+  ['Nacho Average Spy', 'Κατάσκοπος Νάτσο'],
+  ['Operation Baklava', 'Σχέδιο Μπακλαβάς'],
+  ['Drama Tomato', 'Ντομάτα με Δράμα'],
+  ['Code Croissant', 'Κρουασάν με Κωδικό'],
+  ['Sir Guessalot', 'Σερ Μαντέψαλοτ'],
+  ['The Last Meatball', 'Ο Τελευταίος Κεφτές'],
+  ['Oopsie Daisy', 'Μου Ξέφυγε'],
 ]
 
 export function randomName(t, used) {

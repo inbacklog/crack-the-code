@@ -17,8 +17,13 @@ export const avatarNames = [
   ['Disco dino', 'Ντίνο ντίσκο'],
   ['DJ koala', 'Κοάλα DJ'],
   ['Ninja kitten', 'Γατάκι νίντζα'],
-  ['Bubblegum ghost', 'Φαντασματάκι τσιχλόφουσκα']
+  ['Bubblegum ghost', 'Φαντασματάκι τσιχλόφουσκα'],
+  ['Pharma Llama', 'Λάμα φαρμακοποιός'],
+  ['Sleepy capybara', 'Καπιμπάρα σε σιέστα'],
+  ['Sushi sensei', 'Δάσκαλος σούσι'],
+  ['Karaoke cactus', 'Κάκτος καραόκε']
 ]
+export const avatarCount = avatarEmoji.length + avatarNames.length
 
 const ink = '#181439'
 const snow = '#fff8ee'
@@ -183,7 +188,53 @@ const portraits = [
     pair(eye(23, 32, 4.8) + dot(rose, 19, 39, 2.8)) +
     path(ink, 'M26 37Q32 39 38 37C38 47 26 47 26 37Z') +
     path(snow, 'M27 38L29 42L31 38Z') +
-    path('none', 'M21 22Q24 18 30 18', 3.3, snow) + star(47, 16, gold)]
+    path('none', 'M21 22Q24 18 30 18', 3.3, snow) + star(47, 16, gold)],
+
+  ['#60f1d0', '#0ba7a0',
+    pair(path(snow, 'M17 25C10 12 16 3 19 6Q23 8 24 20Z', 2.2) +
+      path('#ff9ac2', 'M18 22Q15 15 18 10Q21 15 21 20Z')) +
+    path(snow, 'M21 57L22 42Q12 39 16 31Q13 19 23 17H41Q51 19 48 31Q52 39 42 42L43 57Q32 64 21 57Z', 2.3) +
+    path('#ffd7b3', 'M23 45V39H41V45Q32 51 23 45') +
+    path('#08b592', 'M20 49L32 54L44 49V56L32 62L20 56Z', 2) + dot(gold, 32, 57, 3.4, 1.5) +
+    path(snow, 'M17 25C11 21 16 15 21 17Q23 11 28 14Q34 7 39 15Q47 13 47 20Q47 25 41 24Q36 27 32 23Q26 27 24 23', 2.1) +
+    path('none', 'M27 30Q32 27 37 30', 2.8) +
+    pair(dot('#c8faff', 22, 30, 7.3, 2.3) + eye(23, 31, 3.7)) +
+    path('#ffdfc5', 'M22 40C22 29 42 29 42 40C42 49 22 49 22 40Z') +
+    path(ink, 'M28 36Q32 34 36 36Q32 43 28 36') +
+    path('none', 'M27 41Q29 44 32 41Q35 44 37 41M32 41V38', 1.8)],
+
+  ['#9f87ff', '#6555c5',
+    pair(dot('#a45a39', 17, 22, 6.6, 2.2) + dot('#623439', 17, 22, 3.2)) +
+    path('#dc874d', 'M10 44Q14 15 32 17Q50 15 54 44C55 59 9 59 10 44Z', 2.3) +
+    pair(path('none', 'M15 33Q19 36 23 33', 2.5) + dot('#ff997c', 18, 38, 2.7)) +
+    path('#814541', 'M20 44Q20 32 32 32Q44 32 44 44Q44 52 32 52Q20 52 20 44Z', 1.9) +
+    pair(path('none', 'M27 38L29 40', 2.8)) + path('none', 'M28 45H36', 2.2) +
+    path('#69eef5', 'M5 45Q11 42 17 46T29 48T41 47T51 45Q55 42 59 45Q32 76 5 45Z', 2.2) +
+    path('none', 'M17 51H25M35 54H44', 2.6, snow) +
+    dot('#ff9623', 32, 14, 8.2, 2) + dot('#ffe063', 29, 12, 2.3) +
+    path('#77df66', 'M32 7Q39 0 44 6Q40 13 32 7Z', 1.8)],
+
+  ['#ffcc39', '#fc7845',
+    path(snow, 'M10 33Q10 21 22 21H42Q54 21 54 33V43Q54 54 42 54H22Q10 54 10 43Z', 2.5) +
+    path('#d3d4ff', 'M12 43Q32 52 52 43Q52 52 42 52H22Q12 52 12 43') +
+    path('#ff624f', 'M6 28Q5 16 19 14Q32 11 45 14Q59 16 58 28Q58 33 53 32Q32 28 11 32Q6 33 6 28Z', 2.4) +
+    path('none', 'M12 27L21 16M24 25L33 15M37 25L45 17M49 27L54 22', 3, '#ffb081') +
+    path('#173d47', 'M23 27L25 14Q32 11 39 14L41 27Z', 2) +
+    path(snow, 'M8 26Q32 22 56 26V33Q32 29 8 33Z', 2) + dot('#ff3258', 32, 28, 3.2) +
+    pair(eye(21, 39, 3.6) + dot(rose, 16, 44, 2.5) +
+      path(snow, 'M32 43Q26 38 22 47Q28 49 32 43Z', 1.8))],
+
+  ['#fc80b1', '#ca4990',
+    path('#8bea72', 'M17 51V43Q5 43 5 29C5 23 13 23 13 29Q13 34 17 34V27C17 8 47 8 47 27V51Q32 61 17 51Z', 2.4) +
+    path('none', 'M21 48V41M28 51V47M36 51V47M43 48V41', 2.6, '#2bad70') +
+    pair(path('none', 'M21 32Q24 26 27 32', 2.6) + dot('#ff808e', 22, 36, 2.5)) +
+    path(ink, 'M27 35Q32 37 37 35C37 47 27 47 27 35Z') +
+    path(rose, 'M29 41Q32 38 35 41Q32 45 29 41') +
+    path('#ff5290', 'M23 10C24 1 36 3 35 11C44 11 41 23 34 19C31 26 21 22 24 17C15 20 15 9 23 10Z', 2) +
+    dot(gold, 29, 14, 4, 1.8) +
+    path('#5c4db3', 'M49 34L56 38L44 54L39 51Z', 2.2) +
+    dot('#e4e6ff', 53, 34, 7.6, 2.1) + path('none', 'M47 31L59 37', 2.5, '#817ccb') +
+    dot('#8bea72', 43, 45, 5, 2)]
 ]
 
 const faces = portraits.map(([base, shade, art]) =>
@@ -200,7 +251,6 @@ export function avatarArt(index) {
 }
 
 export function avatarIndex(name, choice) {
-  const count = avatarEmoji.length + faces.length
-  if (Number.isInteger(choice) && choice >= 0 && choice < count) return choice
-  return Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0) % count
+  if (Number.isInteger(choice) && choice >= 0 && choice < avatarCount) return choice
+  return Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0) % avatarCount
 }

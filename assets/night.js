@@ -7,7 +7,7 @@ function bestOf(players, measure, lowest = false) {
 }
 
 export function leaders(players) {
-  return bestOf(players.filter(p => !p.spectator && p.points > 0), p => p.points)
+  return bestOf(players.filter(p => !p.spectator && !p.waiting && p.points > 0), p => p.points)
 }
 
 function plural(n, one, many) {
@@ -15,7 +15,7 @@ function plural(n, one, many) {
 }
 
 export function nightRows(players, t) {
-  const people = players.filter(p => !p.spectator)
+  const people = players.filter(p => !p.spectator && !p.waiting)
   const first = leaders(people)
   if (!first.length) return []
   const rows = []
@@ -50,7 +50,7 @@ export function nightRows(players, t) {
 // whether a player is close, including while a round is sealed.
 export function announcement(view, t) {
   const {players, settings, tournament, champions} = view
-  const team = players.filter(p => !p.spectator)
+  const team = players.filter(p => !p.spectator && !p.waiting)
   if (team.length < 2) return ''
   if (tournament && !tournament.cancelled) {
     if (tournament.finished) return tournament.leaders.length > 1
@@ -77,7 +77,7 @@ export function announcement(view, t) {
 
 export function funAwards(view, t) {
   if (view.phase !== 'ended' || view.tournament?.replay) return []
-  const players = view.players.filter(p => !p.spectator)
+  const players = view.players.filter(p => !p.spectator && !p.waiting)
   const winners = players.filter(p => view.winners.includes(p.id))
   const guesses = players.filter(p => !view.winners.includes(p.id) && p.attempts > 0)
   const near = guesses.filter(p => p.best === view.settings.length - 1)

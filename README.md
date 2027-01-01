@@ -10,12 +10,21 @@ Open **How to play** for illustrated examples, or try **Practice game** on the h
 
 For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
 
-1. Pick a nickname or tap the dice for a suggestion like **Agent Feta**. Tap your portrait to pick one of 28 avatars or let the mystery button reveal one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to pick one of 32 avatars or let the mystery button reveal one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
 3. For everyone to guess, turn on **Automatic dealer** in the lobby and tap **Start game**. The host plays in every round too. Online the server keeps the secret until the reveal. Rematches keep this choice and generate a new puzzle. For a human dealer, leave the switch off and choose **Set code & start**. Tournament and Dealer Challenge require a human dealer.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
-**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 28 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 32 avatar, όπως το Λάμα Φαρμακοποιός και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+
+### Joining late or coming back
+
+- Join a running game in an unlocked room with space. In Rounds, you enter when the current round closes. In Turns, you enter the next full cycle. In Free-for-all or Survival, you wait until the game ends. Tournaments admit new players after the schedule ends. The host can turn on **Skip the waiting list** for immediate entry outside tournaments.
+- Waiting players reserve a seat. They cannot see guesses, use chat or delay play. If the game ends before your first turn, you can chat and vote for a rematch without being counted in the previous results.
+- Choose **Leave and keep my seat** to step away. In the same browser profile and site, tap **Return as** or reopen the invitation and enter your original nickname. Your avatar, points, submitted guesses and stats stay with the seat. A fresh browser with only your nickname cannot take it over. A new successful connection replaces the previous tab.
+- **Leave permanently** removes your seat and score. This is also the best option before handing a shared browser to someone else. The host can remove a player to free a seat.
+
+**Επιστροφή** · Από τον ίδιο browser πάτα **Επιστροφή ως** ή χρησιμοποίησε το link με το ίδιο ψευδώνυμο. Η προσωρινή έξοδος κρατά το σκορ όσο ισχύει η θέση σου. Αν μπαίνεις πρώτη φορά, παίζεις από τον επόμενο γύρο. Αν η παρτίδα τελειώσει, μπορείς αμέσως να ψηφίσεις για ρεβάνς.
 
 Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Μόλις τελειώσει η αντίστροφη μέτρηση, ανοίγουν τα πληκτρολόγια όλων. Στην **Εύκολη** δυσκολία με κωδικό `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Με `5115` θα δει μόνο το `1` και το `5`. Η **Μέτρια** προσθέτει έως 2 τυχαία πλήκτρα και η **Δύσκολη** έως 5. Στη ρύθμιση **Για ειδικούς** εμφανίζονται όλα τα πλήκτρα. Κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
 
@@ -53,6 +62,8 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 
 ## ☕ Support development
 
+The footer pairs the local [Mr.Pharmacy llama](https://mrpharmacy.gr/wp-content/uploads/2024/07/favicon-blue-512x512-1-150x150.png) with an **Our sponsor** link to [Mr.Pharmacy](https://mrpharmacy.gr/). The link opens a separate tab without sending the referring room URL. No sponsor scripts or remote images load in the game.
+
 The coffee button at the bottom right opens four support options. During play, scroll down past the board to find it. Choose **Buy Me a Coffee**, **BTC via Lightning**, **BTC on-chain** or **Bitcoin USD (USDB) via Spark**. Scan the QR or copy the address for the option you selected.
 
 The four QR images are bundled with the game and work offline after the first load. The dialog makes no requests to payment providers. Following a link opens the external service or a compatible wallet. Support is optional and the game remains free.
@@ -73,7 +84,7 @@ Open **Nights** on the home screen or **Preferences → Game nights** to revisit
 
 ## Personal preferences
 
-- Turn on **Preferences → Sound effects** to hear a vault unlock when someone cracks the code. Your browser creates the sound locally.
+- Turn on **Preferences → Sound effects** to hear a spring on random picks, a squeaky mystery avatar, bubbles at an Emoji Party and the vault unlocking after a win. Your browser synthesizes the short effects locally, including offline.
 - Each **?** in Game settings explains one rule, even when you can only view the rules. **Save favorite** keeps one local preset per play type (online, Solo and Pass & Play). It stores rule values, including a custom alphabet if selected. **Load** fills the form for review. **Save settings** applies it. A new game keeps Easy as the default until you choose otherwise.
 - **Rematch** keeps the room, scores and rules. Automatic dealers start a new puzzle immediately. Human dealers get the code editor according to the chosen rotation. Surprise draws new options. During a tournament, complete the schedule with **Next game**. Use **Back to lobby** or **Change settings** to adjust the rules between games.
 - Turn on **Achievements** in the game rules to earn badges. The home screen collection shows the four goals and keeps unlocked online and Solo titles locally in the same browser. Pass & Play displays each participant’s titles for the current session. Clearing browser data removes saved favorites and device badges.
@@ -90,7 +101,7 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Achievements** include Lucky Shot for a first-try win, Speed Demon for solving in under ten seconds, Comeback King for winning on the last of at least two attempts and Vault Keeper for a Dealer Challenge win.
 - **Win streaks** appear beside the nickname at two or more consecutive wins. Ordinary dealer turns are skipped. The best streak and collected titles appear in session stats.
 - **My notes** stores possible characters for each position in tab memory only. Each player gets a separate scratchpad in Pass & Play. Refreshing, leaving or starting another game clears notes.
-- **Share results** generates a PNG on the device. It includes nicknames, avatars and standings. The secret, room link, room code, guesses and notes are excluded. Save the image or use the system share sheet on supported devices. Nothing is sent automatically.
+- **Share results** opens a preview for the game, current series or tournament, night awards and the table of cumulative room points. Choose a PNG, native sharing where supported, or copy text. Images and text contain nicknames and results. Neither includes invitations, codes, guesses, chat or notes. Nothing is sent automatically.
 
 ## Rules
 
@@ -108,8 +119,10 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Reactions** let anyone in an online game send a quick emoji during play or at the reveal, once every two seconds. Three different people reacting within 2.5 seconds trigger **Emoji Party**. The room waits eight seconds before another burst.
 - **Near misses** get a playful cue when your score is one short of a perfect guess, such as **3/4** or **4/5**. Only you see the cue, and only after scores are revealed. It gives no clue about the missing position.
 - **Round progress** shows who has submitted, even with private scores. The host can set an optional timer. Disconnecting before submitting takes you out of the wait count. A guess already submitted still counts during a disconnect.
+- **Group nudges** work with at least four online guessers in Rounds or Turns. In Rounds, submit first and tap a bell next to an outstanding player. In Turns, nudge the current player while you wait. Three different people trigger a single private wave. In **Preferences**, choose a visual notice (default), a 90 ms vibration where available, or Off. It works in the visible game tab. Reconnecting does not replay the alert.
+- **After the reveal**, compare your own exact final-round guess with the code and score. A missed round has no guess. On a shared device, select your nickname, then hide the comparison before passing the device on.
 - **Position locks** are private reminders. Select any box and type or erase without shifting other boxes. Use the padlock below a filled position to keep it across guesses or clear it by unlocking first. Locks never confirm correctness. Each local player has a separate draft. Locks disappear on refresh, exit or a new game.
-- **Room chat** opens from the speech bubble at the top of an online room. Everyone connected, spectators included, receives new messages. Each tab keeps its most recent 60 messages in memory until refresh or exit. The server validates and rate-limits short plain text (up to 240 UTF-16 units), attaches the sender’s seat and broadcasts only within the room. Chat is excluded from saved snapshots, replays and result images.
+- **Room chat** opens from the speech bubble at the top of an online room. Each admitted player and spectator receives new messages. Each tab keeps its most recent 60 messages in memory until refresh or exit. The server validates and rate-limits short plain text (up to 240 UTF-16 units), attaches the sender’s seat and broadcasts only within the room. Chat is excluded from saved snapshots, replays and result images.
 - **Podium and session stats** show the first three places, including ties. Winners share first place. Others rank by best result, then fewest attempts. The stats count completed games as a competitor, wins, average attempts per game and fastest correct submission excluding pauses. Players keep their records across series in the same room.
 - **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
@@ -152,7 +165,7 @@ A [free Render instance](https://render.com/docs/free) can sleep after 15 idle m
 
 The hosted game uses a separate [Free Render Key Value](https://render.com/docs/free#free-key-value) instance. To enable recovery in your own deployment, create a Free instance in the same workspace and region as the web service. Leave external access disabled. Copy its internal Redis URL into the web service's `ROOM_REDIS_URL` environment variable and redeploy. Keep it out of the frontend and repository. Check the `X-Room-Store` response header on `/health`. Expect `redis` when connected, `memory` when unconfigured, or HTTP 503 with `unavailable` when the configured store is unreachable.
 
-The free store uses volatile memory. A web server restart can recover the game while its snapshot survives. A store restart, eviction under memory pressure or expiry can erase the room. Keep the same tab open so the browser retains its seat. Starting a new tab with the invitation alone cannot reclaim someone else's identity.
+The free store uses volatile memory. A web server restart can recover the game while its snapshot survives. A store restart, eviction under memory pressure or expiry can erase the room. The server must still have the room and seat to restore your score. Keep the same browser profile and site. Clearing browser data, using another device or closing a private browsing session may prevent recovery.
 
 ### GitHub Pages
 
@@ -170,10 +183,10 @@ For a custom domain, match its hostname too. Keep `.nojekyll`, push to `main`, t
 
 - `app.js` renders the browser UI. `settings.js` provides the bilingual rules form. `game.js` runs on the server for multiplayer and locally for Pass & Play.
 - `server.js` owns the rooms and validates each action. Only a filtered `Game.view(id)` reaches each browser. Before the reveal only the human dealer receives the secret. With a computer dealer it stays on the server.
-- `transport.js` reconnects using a private seat token held in the tab’s session storage. Sequence numbers prevent duplicate submissions on retry. Game, round and turn identifiers reject stale guesses. After 45 seconds offline, the host role can pass to another online player.
+- `transport.js` reconnects using a private seat token held in the tab’s session storage. To recover closed tabs, the same browser can remember up to eight recent player seats in local storage, including the room code, nickname and private token. These entries expire after six hours and are pruned on access. The invitation includes only the room code. When persistent storage is blocked, returning after a closed tab may be unavailable. Sequence numbers prevent duplicate submissions on retry. Game, round and turn identifiers reject stale guesses. After 45 seconds offline, the host role can pass to another online player.
 - A room code grants access while the room is open. Share it privately and lock the room once everyone has joined. Use nicknames. No database or player accounts are required.
 - Without a store, rooms and points live in one process until restart. With `ROOM_REDIS_URL`, `room-store.js` saves expiring private snapshots including the secret, guesses and seat tokens before actions are acknowledged. The last disconnect unloads the room from the web server. The first client to return restores the snapshot. Version checks prevent a previous process from overwriting newer state during deployment.
-- Rooms expire after five minutes with everyone disconnected or six hours without gameplay or joins. Leaving explicitly removes that seat.
+- Rooms expire after five minutes with everyone disconnected or six hours without gameplay or joins. A temporary exit disconnects the player without deleting their seat. Permanent exit and removal revoke it.
 
 ## Tests
 
@@ -193,7 +206,9 @@ Run `node tests/night.mjs` for a complete two-game series with a spectator, reve
 
 Run `node tests/auto.mjs` to verify the automatic dealer in three browser sessions, hidden secrets, simultaneous rounds, shared wins, rematch and return to a human dealer.
 
-Run `node tests/coffee.mjs` to verify the support button, all four QR files and destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
+Run `node tests/reentry.mjs` to check rejoining from home and a fresh tab, nickname protection, sealed history, automatic admission including a winning round, and permanent exit. Run `node tests/nudges.mjs` for the four-player nudge threshold with simulated vibration and muting.
+
+Run `node tests/coffee.mjs` to verify the bilingual sponsor link, the support button, all four QR files and destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
 
 Run `node tests/fun.mjs` to check nickname dice, mystery avatars, three-person Emoji Party, private near misses after a sealed round, optional vault sound and local champion history across reloads and deletion.
 

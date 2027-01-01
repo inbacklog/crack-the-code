@@ -311,6 +311,68 @@ test('default sealed rounds reveal both winners only after the last submission',
   assert.equal(b.view.poll, null);
 });
 
+test('queued sockets cannot play, inspect the deal or use chat before their round starts', async t => {
+  const { dealer, a, b } = await table(t, { visibility: 'public', spectators: false });
+  const c = player(t);
+  c.join(dealer.code, 'Chris');
+  await until(() => c.view?.waiting === 'round');
+  c.socket.send(JSON.stringify({ op: 'chat', text: 'Not playing yet' }));
+  c.send({ type: 'guess', guess: '5832' });
+  a.chat('For active seats only');
+  a.send({ type: 'guess', guess: '2385' });
+  await until(() => c.errors.includes('forbidden') && row(dealer, a).submitted && a.messages.length);
+  b.send({ type: 'guess', guess: '5328' });
+  await until(() => c.view.round === 2);
+  for (const v of c.views.filter(v => v.waiting)) {
+    assert.equal(v.choices, '');
+    assert.equal(v.secret, null);
+    assert.ok(v.players.every(p => !p.history.length));
+  }
+  assert.equal(c.view.waiting, null);
+  assert.equal(row(c, c).canGuess, true);
+  assert.deepEqual(c.messages, []);
+  c.chat('I am in');
+  c.send({ type: 'guess', guess: '5832' });
+  await until(() => row(dealer, c).submitted);
+  assert.deepEqual(dealer.messages.map(m => m.text), ['For active seats only', 'I am in']);
+});
+
+test('only the waiting socket gets one group nudge, without replay or public voter lists', async t => {
+  const { dealer, a, b } = await table(t, { visibility: 'private', lateJoin: true });
+  const c = player(t), target = player(t), other = player(t);
+  const clients = [dealer, a, b, c, target, other];
+  const alerts = [];
+  for (const client of clients) client.onNudge = packet => alerts.push([client.view.me, packet]);
+  // Keep another guesser active so a reconnect cannot close this round.
+  c.join(dealer.code, 'Chris');
+  target.join(dealer.code, 'Dana');
+  other.join(dealer.code, 'Elli');
+  await until(() => clients.every(p => p.view?.players.length === 6));
+  const id = target.view.me;
+  const action = { type: 'nudge', id };
+  for (const client of [a, b, c]) client.send({ type: 'guess', guess: '5328' });
+  await until(() => [a, b, c].every(p => p.view.nudgeTargets.includes(id)));
+  a.send({ ...action, sender: c.view.me });
+  a.socket.send(a.pending.get(a.seq));
+  a.send(action);
+  b.send(action);
+  await until(() => [a, b].every(p => p.view.nudged.includes(id) && !p.pending.size));
+  assert.deepEqual(alerts, []);
+  c.send(action);
+  c.socket.send(c.pending.get(c.seq));
+  await until(() => alerts.length);
+  target.socket.close();
+  await until(() => !row(dealer, target).online);
+  await until(() => target.status === 'connected' && row(dealer, target).online);
+  c.send(action);
+  await until(() => !c.pending.size);
+  target.send({ type: 'guess', guess: '5832' });
+  await until(() => row(dealer, target).submitted);
+  assert.deepEqual(alerts, [[id, { op: 'nudge', game: 1, round: 1, step: 0 }]]);
+  assert.ok(clients.every(p => !JSON.stringify(p.views).includes('nudgedBy')));
+  assert.deepEqual(clients.flatMap(p => p.errors), []);
+});
+
 test('reconnect before an acknowledgment cannot double count; stale round numbers are rejected', async t => {
   const { dealer, a } = await table(t, { mode: 'free' });
   a.send({ type: 'guess', guess: '2385' });

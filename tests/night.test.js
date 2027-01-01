@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { announcement, funAwards, leaders, nightRows } from '../assets/night.js'
+import { scoreCard, resultsText } from '../assets/results.js'
 
 const en = english => english
 const el = (_, greek) => greek
@@ -44,6 +45,36 @@ test('no crowns at zero, no invented records in an older room, equal ratios shar
   const rows = nightRows(players,en)
   assert.equal(rows[1].people.length,2)
   assert.equal(rows[2].value,'00:00.000')
+})
+
+test('share cards separate the game, series, tournament, awards and full night without private data', () => {
+  const view = scenario()
+  Object.assign(view, {game:5, dealer:'c', secret:'9856', url:'private'})
+  const [a,b,c] = view.players
+  Object.assign(a,{games:5,rank:2,attempts:2,latest:1,best:3,history:[{guess:'1198'}]})
+  Object.assign(b,{games:4,rank:1,attempts:2,latest:4,best:4})
+  Object.assign(c,{games:3,rank:null})
+  view.players.push({name:'Waiting',id:'w',waiting:true,points:10,rank:1,wins:4})
+  const game = scoreCard(view,'game',en)
+  assert.deepEqual(game.rows.map(p=>p.name),['Sol','Ήρα','Chris'])
+  assert.deepEqual(game.rows[1].values,[2,'1/4','3/4',3])
+  const series = scoreCard(view,'series',el)
+  assert.deepEqual(series.rows.map(p=>p.name),['Ήρα','Sol','Chris'])
+  const table = scoreCard(view,'totals',en)
+  assert.deepEqual(table.rows.map(p=>[p.rank,p.highlighted,p.values]),[
+    [1,true,[5,3]], [1,true,[4,3]], [3,false,[3,1]],
+  ])
+  view.tournament = {roster:['a','b','c'],index:3,total:3,finished:true,scores:{a:1,b:0,c:2}}
+  const tour = scoreCard(view,'tournament',el)
+  assert.deepEqual(tour.rows.map(p=>p.name),['Chris','Ήρα','Sol'])
+  for (const card of [game,series,table,tour,null]) {
+    const text = resultsText(card,card ? null : nightRows(view.players,el))
+    assert.doesNotMatch(text + JSON.stringify(card),/1198|9856|private|Waiting|Spectator/)
+  }
+  view.phase = 'playing'
+  assert.throws(()=>scoreCard(view,'game',el), /unavailable/)
+  assert.throws(()=>scoreCard(view,'tournament',en), /unavailable/)
+  assert.deepEqual(scoreCard(view,'totals',en),table)
 })
 
 test('announcements use only public room totals, series or tournament state', () => {
