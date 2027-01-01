@@ -32,8 +32,12 @@ try {
   const others = seats.slice(1)
   for (const s of others) {
     assert.equal(s.view.secret, null)
-    assert.equal(s.view.choices, '2358')
+    assert.ok(s.view.countingDown)
+    assert.equal(s.view.choices, '')
   }
+  await waitFor(() => others.every((s) => s.view.players.find((p) => p.id === s.view.me)?.canGuess))
+  assert.ok(others.every((s) => s.view.now >= s.view.startedAt))
+  assert.ok(others.every((s) => s.view.choices === '2358'))
   for (const s of others.slice(0, -1)) s.send({ type: 'guess', guess: '5328' })
   await waitFor(() => dealer.view.players.filter((p) => p.submitted).length === 30)
   const last = others.at(-1)

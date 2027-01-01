@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, alphabet, defaults, generate, normalize, valid } from '../game.js'
+import { Game, alphabet, defaults, generate, normalize, reactions, valid } from '../game.js'
 
-const create = (settings = {}, names = ['D', 'A', 'B']) => {
-  const game = new Game()
+const create = (settings = {}, names = ['D', 'A', 'B'], options) => {
+  const game = new Game(options)
   for (const id of names) game.join(id, id)
   game.act('D', { type: 'settings', settings })
   return game
 }
-const go = (settings, names) => {
-  const game = create(settings, names)
+const go = (settings, names, options) => {
+  const game = create(settings, names, options)
   game.act('D', { type: 'start', secret: '5832' })
   return game
 }
@@ -79,6 +79,47 @@ test('the server rejects symbols outside the choices without consuming an attemp
   }
 })
 
+test('difficulty adds a fixed, ordered set of extra choices and never labels them', () => {
+  assert.equal(defaults.difficulty, 'easy')
+  for (const [difficulty, count] of [['easy', 2], ['medium', 4], ['hard', 7], ['expert', 10]]) {
+    const g = create({ difficulty, lateJoin: true })
+    g.act('D', { type: 'start', secret: '5115' })
+    const { choices } = g.view('A')
+    assert.equal(choices.length, count)
+    assert.equal([...new Set(choices)].sort().join(''), choices)
+    assert.ok(choices.includes('1') && choices.includes('5'))
+    g.join('C', 'Late')
+    g.disconnect('A')
+    g.act('D', { type: 'pause' })
+    g.reconnect('A')
+    g.act('D', { type: 'resume' })
+    for (const id of ['A', 'B', 'C']) {
+      const view = g.view(id)
+      assert.equal(view.choices, choices)
+      assert.equal(view.secret, null)
+      assert.doesNotMatch(JSON.stringify(view), /decoy|extrakey|"5115"/i)
+    }
+    const blocked = [...alphabet(g.settings)].find(c => !choices.includes(c))
+    if (blocked) rejects(() => guess(g, 'C', blocked.repeat(4)), 'badCode')
+    for (const c of choices) guess(g, 'A', c.repeat(4))
+    assert.equal(row(g, 'A').attempts, count)
+    assert.equal(g.view('A').choices, choices)
+  }
+})
+
+test('small pools clamp difficulty, preserve pool order and support auto-generated codes', () => {
+  for (const difficulty of ['medium', 'hard', 'expert']) {
+    for (const custom of ['ZB', 'ZB9A']) {
+      const g = create({ difficulty, custom, length: 2, pool: 'custom', repeats: false, auto: true })
+      g.act('D', { type: 'start' })
+      assert.equal(g.view('A').choices, custom)
+      rejects(() => guess(g, 'B', 'ZZ'), 'badCode')
+      guess(g, 'D', g.secret)
+      assert.equal(row(g, 'D').games, 1)
+    }
+  }
+})
+
 test('custom pools keep their configured order and permit different character counts', () => {
   const g = create({ pool: 'custom', custom: 'z3+b0ZB' })
   g.act('D', { type: 'start', secret: 'b0B3' })
@@ -137,7 +178,8 @@ test('reject invalid settings atomically and invalid attempts never count', () =
     { pool: 'custom', custom: 'αάβ', repeats: false }, { custom: '🔐🔑' },
     { custom: 'A'.repeat(257) }, { target: 0 }, { attempts: -1 }, { mode: 'abc' },
     { roundTime: -1 }, { cooldown: '5' }, { maxPlayers: 2 }, { maxPlayers: 33 },
-    { visibility: 'any' }, { revealHistory: 'true' }, { unknown: true }, { auto: 1 }, null, [],
+    { visibility: 'any' }, { revealHistory: 'true' }, { difficulty: 'other' },
+    { unknown: true }, { auto: 1 }, null, [],
     JSON.parse('{"__proto__":{}}')
   ]) {
     rejects(() => g.act('D', { type: 'settings', settings }), 'badSettings')
@@ -198,12 +240,12 @@ test('players and spectators can choose only their own avatar throughout the ses
   g.act('A', { type: 'avatar', avatar: 0, id: 'B' })
   assert.equal(row(g, 'B', 'A').avatar, 0)
   assert.equal(row(g, 'A', 'B').avatar, null)
-  for (const avatar of [-1, 12, 0.5, '2', null, {}, undefined]) {
+  for (const avatar of [-1, 20, 0.5, '2', null, {}, undefined]) {
     rejects(() => g.act('A', { type: 'avatar', avatar }), 'invalid')
   }
   g.act('D', { type: 'start', secret: '5832' })
-  g.act('S', { type: 'avatar', avatar: 11 })
-  assert.equal(row(g, 'A', 'S').avatar, 11)
+  g.act('S', { type: 'avatar', avatar: 19 })
+  assert.equal(row(g, 'A', 'S').avatar, 19)
   rejects(() => guess(g, 'S', '5832'), 'forbidden')
   g.act('D', { type: 'pause' })
   g.act('D', { type: 'avatar', avatar: 7 })
@@ -214,7 +256,40 @@ test('players and spectators can choose only their own avatar throughout the ses
   g.act('D', { type: 'end' })
   g.act('B', { type: 'avatar', avatar: 5 })
   g.act('D', { type: 'again' })
-  assert.deepEqual(g.view('S').players.map(p => p.avatar), [7, 0, 5, 11])
+  assert.deepEqual(g.view('S').players.map(p => p.avatar), [7, 0, 5, 19])
+})
+
+test('reactions are allowlisted, per-seat throttled, temporary and open to spectators', t => {
+  const advance = fakeClock(t)
+  const g = go({ visibility: 'private' })
+  g.join('S', 'Watcher', true)
+  assert.equal(new Set(reactions).size, 6)
+  assert.equal(g.view('A').reaction, null)
+  for (const emoji of ['<script>', '👎', null, {}, 1, '']) {
+    rejects(() => g.act('S', { type: 'react', emoji }), 'invalid')
+  }
+  for (const emoji of reactions) {
+    g.act('S', { type: 'react', emoji, id: 'B', at: 1 })
+    assert.deepEqual(g.view('A').reaction, { id: 'S', emoji, at: Date.now() })
+    g.view('A').reaction.emoji = 'test'
+    assert.equal(g.view('D').reaction.emoji, emoji)
+    advance(1999)
+    rejects(() => g.act('S', { type: 'react', emoji }), 'cooldown')
+    advance(1)
+  }
+  g.act('A', { type: 'react', emoji: reactions[1] })
+  g.act('B', { type: 'react', emoji: reactions[2] })
+  assert.equal(g.view('S').reaction.id, 'B')
+  assert.equal(row(g, 'A').attempts, 0)
+  advance(2499)
+  assert.equal(g.tick(), false)
+  advance(1)
+  assert.equal(g.view('A').reaction, null)
+  assert.equal(g.tick(), true)
+  assert.equal(g.tick(), false)
+  g.act('S', { type: 'react', emoji: reactions[0] })
+  g.leave('S')
+  assert.equal(g.view('D').reaction, null)
 })
 
 test('a human dealer needs someone online to play', () => {
@@ -483,4 +558,136 @@ test('reducing the title target to a score already reached starts a new series',
   g.act('D', { type: 'settings', settings: { target: 1 } })
   assert.equal(row(g, 'B').points, 1)
   assert.equal(row(g, 'B').wins, 0)
+})
+
+test('countdown locks guesses and pausing, starting all clocks at GO across game modes', t => {
+  const advance = fakeClock(t)
+  for (const mode of ['free', 'survival', 'round', 'turn']) {
+    const g = go({ mode, gameTime: 9, roundTime: 2 }, undefined, { countdownMs: 3000 })
+    const start = Date.now()
+    const before = g.view('A')
+    assert.equal(before.phase, 'playing')
+    assert.equal(before.startedAt, start + 3000)
+    assert.equal(before.choices, '')
+    assert.equal(before.countingDown, true)
+    assert.equal(before.gameEnd, start + 12000)
+    assert.equal(before.roundEnd, ['round', 'turn'].includes(mode) ? start + 5000 : 0)
+    advance(2999)
+    assert.equal(g.tick(), false)
+    assert.equal(row(g, 'A').canGuess, false)
+    assert.equal(g.view('A').elapsed, 0)
+    rejects(() => guess(g, 'A', '5832'), 'notPlaying')
+    rejects(() => g.act('D', { type: 'pause' }), 'notPlaying')
+    assert.equal(row(g, 'A').attempts, 0)
+    advance(1)
+    assert.equal(g.tick(), true)
+    assert.equal(g.tick(), false)
+    assert.equal(row(g, 'A').canGuess, true)
+    assert.equal(g.view('A').countingDown, false)
+    assert.equal(g.view('A').choices, '2358')
+    advance(41)
+    guess(g, 'A', '5832')
+    if (mode === 'round') guess(g, 'B', '5555')
+    assert.equal(g.view('A').elapsed, 41)
+    assert.equal(row(g, 'A').fastestSolve, 41)
+  }
+})
+
+test('turn changes during countdown retain the GO deadline, premature end has no stats', t => {
+  const advance = fakeClock(t)
+  const g = go({ mode: 'turn', roundTime: 4 }, undefined, { countdownMs: 3000 })
+  const deadline = g.roundEnd
+  advance(1000)
+  g.disconnect('A')
+  assert.equal(g.turn, 'B')
+  assert.equal(g.roundEnd, deadline)
+  g.act('D', { type: 'end' })
+  assert.equal(g.view('A').elapsed, 0)
+  assert.deepEqual(g.view('B').podium, [])
+  assert.equal(row(g, 'B').games, 0)
+  assert.equal(row(g, 'B').averageGuesses, null)
+})
+
+test('statistics are updated on completion only and exclude dealer, spectator and absent seats', t => {
+  const advance = fakeClock(t)
+  const g = create({ visibility: 'private', target: 2, rotation: 'next' }, ['D', 'A', 'B', 'C'])
+  g.join('S', 'Watcher', true)
+  g.disconnect('C')
+  g.act('D', { type: 'start', secret: '5832' })
+  guess(g, 'B', '2222')
+  assert.equal(row(g, 'S', 'B').games, 0)
+  assert.equal(row(g, 'S', 'B').averageGuesses, null)
+  assert.deepEqual(g.view('A').podium, [])
+  advance(20)
+  g.act('D', { type: 'pause' })
+  advance(5000)
+  g.act('D', { type: 'resume' })
+  advance(30)
+  guess(g, 'B', '5832')
+  for (const id of ['D', 'S', 'C']) assert.equal(row(g, 'S', id).games, 0)
+  assert.equal(row(g, 'A').averageGuesses, 0)
+  assert.equal(row(g, 'B').averageGuesses, 2)
+  assert.equal(row(g, 'B').fastestSolve, 50)
+  assert.deepEqual(g.view('A').podium, ['B'])
+  g.act('D', { type: 'again' })
+  assert.equal(g.dealer, 'A')
+  g.act('A', { type: 'start', secret: '5832' })
+  g.reconnect('C')
+  assert.deepEqual(g.view('B').podium, [])
+  advance(80)
+  guess(g, 'B', '5832')
+  assert.equal(row(g, 'A').games, 1)
+  assert.equal(row(g, 'B').games, 2)
+  assert.equal(row(g, 'B').averageGuesses, 1.5)
+  assert.equal(row(g, 'B').fastestSolve, 50)
+  assert.equal(row(g, 'C').games, 1)
+  assert.equal(row(g, 'D').games, 1)
+  assert.equal(row(g, 'S').games, 0)
+})
+
+test('rank ties share places and all round winners rank first even with different attempts', t => {
+  const advance = fakeClock(t)
+  const g = go({ mode: 'round', roundTime: 1 }, ['D', 'A', 'B', 'C', 'E', 'F'])
+  guess(g, 'A', '5555')
+  advance(1000)
+  g.tick()
+  guess(g, 'A', '5832')
+  assert.equal(row(g, 'B', 'A').fastestSolve, null)
+  assert.equal(row(g, 'A').games, 0)
+  assert.deepEqual(g.view('B').podium, [])
+  advance(30)
+  guess(g, 'B', '5832')
+  advance(120)
+  guess(g, 'E', '5823')
+  guess(g, 'C', '5823')
+  guess(g, 'F', '5555')
+  assert.deepEqual(g.view('B').podium, ['A', 'B', 'E', 'C'])
+  assert.deepEqual(g.view('A').players.map(p => p.rank), [null, 1, 1, 3, 3, 5])
+  assert.equal(row(g, 'A').attempts, 2)
+  assert.equal(row(g, 'B').attempts, 1)
+  assert.equal(row(g, 'A').fastestSolve, 1000)
+  assert.equal(row(g, 'B').fastestSolve, 1030)
+})
+
+test('room JSON recovery preserves choices, clocks, reactions and pending solves', t => {
+  const advance = fakeClock(t)
+  const restore = game => {
+    const saved = JSON.parse(JSON.stringify({ ...game, players: [...game.players] }))
+    return Object.assign(new Game(), saved, { players: new Map(saved.players) })
+  }
+  const original = go({ mode: 'round', difficulty: 'hard' }, undefined, { countdownMs: 3000 })
+  original.act('A', { type: 'react', emoji: reactions[0] })
+  const replay = restore(original)
+  assert.deepEqual(replay.view('A'), original.view('A'))
+  advance(3100)
+  guess(replay, 'A', '5832')
+  const resumed = restore(replay)
+  assert.deepEqual(resumed.view('A'), replay.view('A'))
+  assert.equal(resumed.view('B').secret, null)
+  assert.equal(resumed.view('B').reaction, null)
+  advance(200)
+  guess(resumed, 'B', '2222')
+  assert.equal(row(resumed, 'A').fastestSolve, 100)
+  assert.equal(row(resumed, 'A').games, 1)
+  assert.deepEqual(restore(resumed).view('B'), resumed.view('B'))
 })

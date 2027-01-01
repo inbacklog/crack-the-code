@@ -2,18 +2,20 @@
 
 [**Play in your browser**](https://inbacklog.github.io/crack-the-code/) · English and Greek · 2–32 players · No account or installation
 
-One player sets a secret. Everyone else races to find its order. For a secret of `5832`, players get exactly four keys, `2`, `3`, `5` and `8`. The only clue after a guess is **how many characters are exactly in place**. Guessing `5328` scores **1/4**, `5823` scores **2/4**, and `2385` scores **0/4**.
+One player sets a secret. Everyone else races to find its order. On **Easy**, the default, a secret of `5832` gives players four keys, `2`, `3`, `5` and `8`. The only clue after a guess is **how many characters are exactly in place**. Guessing `5328` scores **1/4**, `5823` scores **2/4**, and `2385` scores **0/4**.
 
 ## Start a game
 
-1. Create a room with a nickname and choose one of 12 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+1. Create a room with a nickname and choose one of 20 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. Choose the alphabet, length, number of wins needed and how the dealer changes. For a quick first game, try four digits and free-for-all.
 3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over.
 
-**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 12 avatar και στείλε στην παρέα τον σύνδεσμο ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 20 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
-Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Αν βάλεις `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Αν βάλεις `5115`, θα δει μόνο το `1` και το `5`. Ο κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
+Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Μόλις τελειώσει η αντίστροφη μέτρηση, ανοίγουν τα πληκτρολόγια όλων. Στην **Εύκολη** δυσκολία με κωδικό `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Με `5115` θα δει μόνο το `1` και το `5`. Η **Μέτρια** προσθέτει έως 2 τυχαία πλήκτρα και η **Δύσκολη** έως 5. Στη ρύθμιση **Για ειδικούς** εμφανίζονται όλα τα πλήκτρα. Κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
+
+Στείλε μια αντίδραση με emoji κατά την παρτίδα ή στο βάθρο. Τα **Στατιστικά παρέας** κρατούν τις νίκες, τον μέσο όρο προσπαθειών και την ταχύτερη λύση στο ίδιο δωμάτιο. Αν χαθεί η σύνδεση, κράτησε ανοιχτή την ίδια καρτέλα για να επιστρέψεις στη θέση σου.
 
 Η **Επανάληψη χαρακτήρων** στις ρυθμίσεις ισχύει και για τον dealer και για τους παίκτες. Όταν την κλείσεις, κάθε πλήκτρο κλειδώνει μετά τη χρήση και ξεκλειδώνει με τη διαγραφή. Η «Επανάληψη ίδιου κωδικού» αφορά την υποβολή μιας ολόκληρης προηγούμενης προσπάθειας.
 
@@ -27,7 +29,10 @@ One player sets a secret. Everyone else races to find its order. For a secret of
 | Survival | The final allowed guess can still win. A miss on that guess eliminates the player. The default is six attempts. |
 
 - **Codes** contain 2–10 characters from digits, English, Greek, English plus digits, or a custom pool. Leading zeroes count. Input is uppercased and accents are removed. Repeated characters within a code and resubmitting a previous guess are separate settings.
-- **Player keyboards** show each distinct character of the current secret once, in the configured alphabet order. The server checks typing, paste and direct submissions against the same set. With repeats on, each key can be used any number of times. No occurrence counts are sent. Tap **Last guess** to reuse a guess, then tap two filled boxes to swap them.
+- **Difficulty** starts on Easy with one key per distinct character in the secret. Medium adds up to two randomly selected unused keys, Hard up to five. Expert shows the entire alphabet. The server chooses one keyboard per game in alphabet order. It stays the same for everyone, including players who reconnect.
+- **Player keyboards** unlock after a shared three-second countdown online. The server withholds the keys and refuses early guesses. The clocks start at zero when the countdown ends. The same rules apply to taps, typing, paste and direct submissions. With repeats on, each key can be used any number of times. No occurrence counts are sent. Tap **Last guess** to reuse a guess, then tap two filled boxes to swap them.
+- **Reactions** let anyone in an online game send a quick emoji during play or at the reveal, once every two seconds.
+- **Podium and session stats** show the first three places, including ties. Winners share first place. Others rank by best result, then fewest attempts. The stats count completed games as a competitor, wins, average attempts per game and fastest correct submission excluding pauses. Players keep their records across series in the same room.
 - **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
 - **Roles** stay separate. The host can lock the room, remove players and control admission. Ready status is advisory. The host or dealer can edit rules in the lobby, pause, resume or end play. The human dealer starts the game and cannot change the active secret. Keep the same dealer, rotate in order, choose the winner or pick randomly. You can also transfer the role in the lobby.
@@ -41,7 +46,7 @@ Open the page while online, choose **Pass & Play**, add the players and pass the
 From the repository root, use [Deno 2](https://deno.com/) with no package installation or build step.
 
 ```sh
-deno run --allow-net --allow-env=PORT,HOST,ALLOWED_ORIGINS --allow-read=. server.js
+deno run --allow-net --allow-env=PORT,HOST,ALLOWED_ORIGINS,ROOM_REDIS_URL --allow-read=. server.js
 ```
 
 If you prefer Docker, build and run the image locally.
@@ -63,6 +68,12 @@ Open [localhost:8000](http://localhost:8000/). For a local game on a trusted net
 
 A [free Render instance](https://render.com/docs/free) can sleep after 15 idle minutes. Allow about a minute for the first connection after sleep. Open the game and create a room before inviting friends.
 
+### Optional room recovery
+
+The hosted game uses a separate [Free Render Key Value](https://render.com/docs/free#free-key-value) instance. To enable recovery in your own deployment, create a Free instance in the same workspace and region as the web service. Leave external access disabled. Copy its internal Redis URL into the web service's `ROOM_REDIS_URL` environment variable and redeploy. Keep it out of the frontend and repository. Check the `X-Room-Store` response header on `/health`. Expect `redis` when connected, `memory` when unconfigured, or HTTP 503 with `unavailable` when the configured store is unreachable.
+
+The free store uses volatile memory. A web server restart can recover the game while its snapshot survives. A store restart, eviction under memory pressure or expiry can erase the room. Keep the same tab open so the browser retains its seat. Starting a new tab with the invitation alone cannot reclaim someone else's identity.
+
 ### GitHub Pages
 
 Pages serves the frontend. Online rooms require a running WebSocket server. In a fork, set `BACKEND` in `config.js` to your own service URL for Pages visitors. An empty value uses the current host’s `/ws` for local or standalone deployments.
@@ -81,13 +92,16 @@ For a custom domain, match its hostname too. Keep `.nojekyll`, push to `main`, t
 - `server.js` owns the rooms and validates each action. Only a filtered `Game.view(id)` reaches each browser. Before the reveal only the human dealer receives the secret. With a computer dealer it stays on the server.
 - `transport.js` reconnects using a private seat token held in the tab’s session storage. Sequence numbers prevent duplicate submissions on retry. Game, round and turn identifiers reject stale guesses. After 45 seconds offline, the host role can pass to another online player.
 - A room code grants access while the room is open. Share it privately and lock the room once everyone has joined. Use nicknames. No database or player accounts are required.
-- Rooms and points live in one process. A restart or redeploy clears them. Rooms expire after five minutes with everyone disconnected or six hours without gameplay or joins. Leaving explicitly removes that seat.
+- Without a store, rooms and points live in one process until restart. With `ROOM_REDIS_URL`, `room-store.js` saves expiring private snapshots including the secret, guesses and seat tokens before actions are acknowledged. The last disconnect unloads the room from the web server. The first client to return restores the snapshot. Version checks prevent a previous process from overwriting newer state during deployment.
+- Rooms expire after five minutes with everyone disconnected or six hours without gameplay or joins. Leaving explicitly removes that seat.
 
 ## Tests
 
 With Node.js 24 and Deno 2 on your path, run `node --test tests/*.test.js`. The engine tests cover scoring, visibility, timeouts, roles and series. The integration tests start an ephemeral Deno server and connect independent WebSocket clients to check reconnects, simultaneous wins and filtering.
 
-For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `BASE_URL` to test a hosted copy.
+The restart test uses real Deno processes with a local Redis protocol fixture. To exercise a separate disposable Redis instance, provide its URL in `TEST_ROOM_REDIS_URL`.
+
+For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `EXTENDED=1` for a full disconnect and recovery, a fourth tablet profile and three more games covering all difficulty levels. Set `BASE_URL` to test a hosted copy.
 
 Run `node tests/offline.mjs` to check a Greek mobile game after an offline refresh. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. For this last test use a server URL, not a static Pages URL.
 

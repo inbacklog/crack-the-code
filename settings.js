@@ -6,6 +6,10 @@ const names = {
   greek: ['Greek Α–Ω', 'Ελληνικά Α–Ω'],
   mixed: ['A–Z + 0–9', 'A–Z + 0–9'],
   custom: ['Custom', 'Δικά σου'],
+  easy: ['Easy', 'Εύκολη'],
+  medium: ['Medium', 'Μέτρια'],
+  hard: ['Hard', 'Δύσκολη'],
+  expert: ['Expert', 'Για ειδικούς'],
   free: ['Free-for-all', 'Ελεύθερο'],
   round: ['Rounds', 'Με γύρους'],
   turn: ['Turns', 'Με σειρά'],
@@ -61,6 +65,15 @@ export function settingsForm(settings, t, local = false, readOnly = false) {
         'Το ίδιο ψηφίο ή γράμμα μπορεί να μπει πολλές φορές, όπως στο 5115.')}
       ${hint('without-repeats', 'Each character can appear only once in the secret and in each guess.',
         'Κάθε χαρακτήρας μπαίνει μόνο μία φορά στον κωδικό και σε κάθε προσπάθεια.')}
+      ${select('difficulty', t('Difficulty', 'Δυσκολία'), ['easy', 'medium', 'hard', 'expert'])}
+      ${hint('easy', 'The keyboard shows only the characters in the code, once each.',
+        'Το πληκτρολόγιο δείχνει μόνο τους χαρακτήρες του κωδικού, από μία φορά τον καθένα.')}
+      ${hint('medium', 'The keyboard adds up to 2 random characters that aren’t in the code.',
+        'Το πληκτρολόγιο προσθέτει έως 2 τυχαίους χαρακτήρες που δεν υπάρχουν στον κωδικό.')}
+      ${hint('hard', 'The keyboard adds up to 5 random characters that aren’t in the code.',
+        'Το πληκτρολόγιο προσθέτει έως 5 τυχαίους χαρακτήρες που δεν υπάρχουν στον κωδικό.')}
+      ${hint('expert', 'The keyboard shows every character from the selected set.',
+        'Το πληκτρολόγιο δείχνει όλους τους χαρακτήρες του συνόλου που επέλεξες.')}
       ${select('mode', t('Mode', 'Τρόπος παιχνιδιού'), ['free', 'round', 'turn', 'survival'])}
       ${number('target', t('Wins to finish', 'Νίκες για τίτλο'), 1, 99)}
       ${hint('free', local ? 'Pass the device after each guess. First to crack the code wins.' : 'Everyone plays at once. First to crack the code wins.',

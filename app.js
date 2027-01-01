@@ -1,4 +1,5 @@
-import { alphabet, Game, generate, normalize, valid } from './game.js'
+import { alphabet, Game, generate, normalize, reactions, valid } from './game.js'
+import { avatarArt, avatarNames } from './assets/avatars.js'
 import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
 import { city, icon } from './icons.js'
@@ -52,13 +53,14 @@ const me = () => byId(view.me)
 const owner = () => !!local || view.me === view.host
 const admin = () => owner() || view.me === view.dealer
 const canStart = () => !!local || view.me === (view.dealer || view.host)
-const faces = ['🦊', '🐼', '🐯', '🐸', '🦝', '🐙', '🐵', '🦁', '🐨', '🐧', '🐺', '🐱']
-let face = Number(read('avatar') ?? Math.floor(Math.random() * faces.length))
+const faces = ['🦊', '🐼', '🐯', '🐸', '🦝', '🐙', '🐵', '🦁', '🐨', '🐧', '🐺', '🐱', ...avatarNames]
+const artStart = faces.length - avatarNames.length
+let face = Number(read('avatar') ?? artStart + Math.floor(Math.random() * avatarNames.length))
 const avatar = (name, choice) => {
   const num = Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0)
-  return `<span aria-hidden="true" class="avatar" style="--h:${((choice ?? num) * 41) % 360}">${
-    faces[choice ?? num % 12]
-  }</span>`
+  const i = faces[choice] ? choice : num % faces.length
+  if (i >= artStart) return `<span aria-hidden="true" class="avatar illustrated">${avatarArt(i)}</span>`
+  return `<span aria-hidden="true" class="avatar" style="--h:${(i * 41) % 360}">${faces[i]}</span>`
 }
 
 function feedback(win = false) {
@@ -164,8 +166,8 @@ function help() {
     how(),
     `<p>${
       t(
-        'The dealer sets a secret. Your keyboard shows only the characters in it, once each. Find their order. Each guess tells you how many characters are in the right spot.',
-        'Ο dealer βάζει έναν κωδικό. Στα πλήκτρα βλέπεις μόνο τους χαρακτήρες του, μία φορά τον καθένα. Βρες τη σειρά τους. Κάθε προσπάθεια δείχνει μόνο πόσοι είναι στη σωστή θέση.',
+        'The dealer sets a secret. On Easy, your keyboard shows only its characters, once each. Medium adds up to 2 extra keys, Hard up to 5. Expert shows the full set. Each guess tells you how many characters are in the right spot.',
+        'Ο dealer βάζει έναν κωδικό. Στην εύκολη δυσκολία βλέπεις μόνο τους χαρακτήρες του, μία φορά τον καθένα. Στη μέτρια βλέπεις έως 2 επιπλέον πλήκτρα, στη δύσκολη έως 5. Οι ειδικοί παίζουν με όλα τα πλήκτρα. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
       )
     }</p>
   <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4)}
@@ -244,12 +246,12 @@ function chooseAvatar(id) {
   modal(
     t('Choose avatar', 'Διάλεξε avatar'),
     `<div class="faces">${
-      faces.map((emoji, i) =>
+      faces.map((_, i) => (i + artStart) % faces.length).map((i) =>
         btn(
           'face',
           avatar('', i),
           'avatar-btn',
-          `data-value="${i}" data-id="${esc(id)}" aria-label="${emoji}" aria-pressed="${
+          `data-value="${i}" data-id="${esc(id)}" ${title(i < artStart ? faces[i] : t(...faces[i]))} aria-pressed="${
             i === (who?.avatar ?? face)
           }"`,
         )
@@ -389,6 +391,7 @@ function lobby() {
   const s = view.settings, can = canStart()
   const details = [
     [t('Code', 'Κωδικός'), `${s.length} × ${label(s.pool, t)}`],
+    [t('Difficulty', 'Δυσκολία'), label(s.difficulty || 'easy', t)],
     [t('Repeated characters', 'Επανάληψη χαρακτήρων'), s.repeats ? t('Yes', 'Ναι') : t('No', 'Όχι')],
     [t('Mode', 'Λειτουργία'), label(s.mode, t)],
     [t('Wins needed', 'Στόχος νικών'), s.target],
@@ -423,6 +426,7 @@ function lobby() {
   }
     ${btn('rules', icon('sliders') + settingsTitle(), 'big navy')}
     <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${statsLink()}
   </section></div>`
 }
 function slots(value, length, edit = false) {
@@ -465,7 +469,7 @@ function editor(dealing) {
     ? 8
     : 9
   return `<div id="editor">
-    <div class="ed-info">${dealing ? esc(label(s.pool, t)) : t('Find the order', 'Βρες τη σειρά')} · ${
+    <div class="ed-info">${dealing ? esc(label(s.pool, t)) : label(s.difficulty || 'easy', t)} · ${
     s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')
   }</div>
     <div id="input">${slots(entry, s.length, true)}</div>
@@ -545,6 +549,17 @@ const ratio = (n) => n == null ? '–' : n + '/' + view.settings.length
 function updateTime() {
   if (!view) return
   const now = view.phase === 'playing' ? Date.now() + (local ? 0 : net.clockOffset) : view.now
+  const digit = $('#count-digit')
+  if (digit) {
+    const remaining = Math.ceil((view.startedAt - now) / 1000)
+    const value = remaining > 0 ? String(remaining) : t('Go!', 'Πάμε!')
+    if (digit.textContent !== value) {
+      digit.textContent = value
+      digit.classList.toggle('go', remaining <= 0)
+      if (remaining > 0) feedback()
+    }
+    return
+  }
   if ($('#elapsed')) $('#elapsed').textContent = time(view.elapsed + now - view.now)
   for (const node of document.querySelectorAll('[data-until]')) {
     const left = Number(node.dataset.until) - now
@@ -637,6 +652,80 @@ function historyPane() {
     `<p class="tiny">${t('Guesses will appear here.', 'Εδώ θα φαίνονται οι προσπάθειες.')}</p>`
   }</div></section>`
 }
+const statsTitle = () => t('Session stats', 'Στατιστικά παρέας')
+function statsLink() {
+  return view.players.some(p => p.games)
+    ? btn('stats', icon('cup', 16) + statsTitle(), 'mini stats-link')
+    : ''
+}
+
+function statsTable() {
+  const people = view.players.filter(p => p.games).sort((a, b) => b.points - a.points ||
+    (a.fastestSolve ?? Infinity) - (b.fastestSolve ?? Infinity))
+  const avg = (n) => n.toFixed(1).replace('.', t('.', ','))
+  const best = (ms) => ms == null ? '–' : `${time(ms)}${t('.', ',')}${Math.floor(ms / 100) % 10}`
+  return `<table class="session"><thead><tr>
+    <th>${t('Player', 'Παίκτης')}</th><th>${t('Games', 'Παρτίδες')}</th><th>${t('Wins', 'Νίκες')}</th>
+    <th>${t('Avg tries', 'Μ.Ο.')}</th><th>${t('Fastest', 'Ρεκόρ')}</th></tr></thead>
+    <tbody>${people.map(p => `<tr class="${p.id === view.me ? 'own' : ''}">
+      <th scope="row">${esc(p.name)}</th><td>${p.games}</td><td>${p.points}</td>
+      <td>${avg(p.averageGuesses)}</td><td>${best(p.fastestSolve)}</td></tr>`).join('')}</tbody></table>
+    <p class="tiny">${t(
+      'Average guesses per game and fastest solve. Games as dealer or spectator don’t count.',
+      'Μέσος όρος προσπαθειών ανά παρτίδα και ταχύτερη λύση. Δεν μετράνε οι παρτίδες ως dealer ή θεατής.',
+    )}</p>`
+}
+
+function podium() {
+  const players = (view.podium || []).map(byId)
+  if (!players.length) return ''
+  const tiers = [2, 1, 3].map(rank => {
+    const tied = players.filter(p => p.rank === rank)
+    if (!tied.length) return ''
+    return `<div class="tier place-${rank}">
+      ${tied.map(p => `<div class="medalist">${playerFace(p)}<b>${esc(p.name)}</b></div>`).join('')}
+      <div class="step"><b>${rank}</b></div></div>`
+  })
+  return `<div class="podium">${tiers.join('')}</div>`
+}
+
+let nextReaction = 0
+function reactionStrip() {
+  if (local) return ''
+  const names = lang === 'el' ? ['Μπράβο', 'Φωτιά', 'Γιορτή', 'Γέλιο', 'Έκπληξη', 'Καλή παρτίδα']
+    : ['Applause', 'Fire', 'Party', 'Laugh', 'Mind blown', 'Good game']
+  return `<div class="emotes" role="group" aria-label="${t('Reactions', 'Αντιδράσεις')}">${
+    reactions.map((emoji, i) => btn('react', emoji, '', `data-value="${emoji}" ${title(names[i])}`)).join('')
+  }</div>`
+}
+
+function showReaction({ id, emoji }) {
+  const player = byId(id)
+  if (!player) return
+  let tray = $('#bursts')
+  if (!tray) {
+    tray = document.createElement('div')
+    tray.id = 'bursts'
+    tray.setAttribute('role', 'status')
+    document.body.append(tray)
+  }
+  if (tray.children.length >= 3) tray.firstElementChild.remove()
+  const bubble = document.createElement('div')
+  bubble.className = 'burst'
+  bubble.innerHTML = `<span>${esc(emoji)}</span><b>${esc(player.name)}</b>`
+  tray.append(bubble)
+  setTimeout(() => bubble.remove(), 2400)
+}
+
+function countdown() {
+  return `<section class="pane solo center countdown">
+    <strong>${t('Game', 'Παρτίδα')} ${view.game} · ${label(view.settings.difficulty, t)}</strong>
+    <h2>${t('Get ready!', 'Ετοιμαστείτε!')}</h2>
+    <div class="count-ring"><b id="count-digit" role="timer" aria-live="polite"></b></div>
+    <p>${label(view.settings.mode, t)} · ${view.settings.length} × ${label(view.settings.pool, t)}</p>
+  </section>`
+}
+
 function controls() {
   return `<div class="line controls"><div class="row">
     ${tool('rules', 'sliders', settingsTitle())}
@@ -656,6 +745,7 @@ function controls() {
 }
 function playing() {
   const p = me(), s = view.settings
+  if (view.countingDown) return countdown()
   const round = ['round', 'turn'].includes(s.mode) ? ` · ${t('Round', 'Γύρος')} ${view.round}` : ''
   let body
   if (view.phase === 'paused') body = `<h2>${t('Game paused', 'Η παρτίδα είναι σε παύση')}</h2>`
@@ -693,13 +783,13 @@ function playing() {
         ratio(p.latest)
       }</strong></div>`
       : ''
-  }${body}</section>
-    ${historyPane()}</div>${board()}</div>`
+  }${body}${reactionStrip()}</section>
+    ${historyPane()}</div><div class="stack">${board()}${statsLink()}</div></div>`
 }
 function ended() {
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   return `<div class="layout"><div class="stack">
-    <section class="reveal pane center">${icon(view.winners.length ? 'cup' : 'unlock', 54)}
+    <section class="reveal pane center">${podium() || icon('unlock', 54)}
     <h2>${view.winners.length ? names(view.winners) + '!' : t('No winner', 'Χωρίς νικητή')}</h2>
     <p>${
     view.champions.length && view.settings.target > 1
@@ -715,8 +805,10 @@ function ended() {
         'play',
       )
       : `<p>${t('Waiting for the next game…', 'Αναμονή για την επόμενη παρτίδα…')}</p>`
-  }</section>
-    ${historyPane()}</div>${board()}</div>`
+  }${reactionStrip()}</section>
+    ${historyPane()}</div><div class="stack">${board()}
+    <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}</section>
+    </div></div>`
 }
 function celebrate() {
   feedback(true)
@@ -758,6 +850,8 @@ function render() {
 }
 function receive(next) {
   const first = !view
+  const freshReaction = next.reaction && !first &&
+    (view.reaction?.at !== next.reaction.at || view.reaction?.id !== next.reaction.id)
   const phaseChange = view?.phase !== next.phase
   const editorChanged = view &&
     (view.dealer !== next.dealer || JSON.stringify(view.settings) !== JSON.stringify(next.settings))
@@ -778,6 +872,7 @@ function receive(next) {
     }
   } else if (pending && self(view).attempts !== self(next).attempts) resetEntry()
   view = next
+  if (freshReaction) showReaction(next.reaction)
   if (scoreUpdate) {
     $('#board').outerHTML = board()
     if (showing === 'all' && next.settings.visibility === 'public') {
@@ -926,6 +1021,8 @@ function submitCode() {
   else send({ type: 'guess', guess: entry })
 }
 function leave() {
+  $('#bursts')?.remove()
+  nextReaction = 0
   screen = 'home'
   room = ''
   pass = null
@@ -1096,6 +1193,14 @@ document.addEventListener('click', async (e) => {
       break
     case 'ready':
       send({ type: 'ready', ready: !me().ready })
+      break
+    case 'stats':
+      modal(statsTitle(), statsTable())
+      break
+    case 'react':
+      if (Date.now() >= nextReaction && send({ type: 'react', emoji: value })) {
+        nextReaction = Date.now() + 2100
+      }
       break
     case 'scores':
       $('#board').scrollIntoView({ block: 'start' })

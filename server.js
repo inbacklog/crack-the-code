@@ -1,7 +1,10 @@
-// One Deno process owns every live room. Only game.view(id) leaves this process.
+// One Deno process owns every live room. Only game.view(id) goes to browsers.
 import { Game } from './game.js';
+import { roomStore } from './room-store.js';
 
+const store = await roomStore();
 const rooms = new Map();
+const queues = new Map();
 const limits = new Map();
 const allowedOrigins = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean);
 const MAX_ROOMS = 512;
@@ -13,8 +16,70 @@ function roomCode() {
   let code;
   do {
     code = Array.from(crypto.getRandomValues(new Uint8Array(6)), byte => alphabet[byte % 32]).join('');
-  } while (rooms.has(code));
+  } while (rooms.has(code) || queues.has(code));
   return code;
+}
+
+// Keep receipt order across async store writes. Different rooms can make
+// progress independently. No view or action acknowledgment precedes its commit.
+function enqueue(code, work, failed) {
+  const task = (queues.get(code) || Promise.resolve()).then(work).catch(failed);
+  queues.set(code, task);
+  task.finally(() => {
+    if (queues.get(code) === task) queues.delete(code);
+  });
+}
+
+function retry(socket) {
+  if (socket?.readyState === WebSocket.OPEN) socket.close(4001, 'reconnect');
+}
+
+async function restore(code) {
+  const saved = await store.load(code);
+  if (!saved) return null;
+  const { activeAt, emptySince, revision, seats, game } = saved;
+  const now = Date.now();
+  if (now - activeAt >= IDLE_TTL || (emptySince && now - emptySince >= EMPTY_TTL)) return null;
+  return {
+    code, revision, activeAt, emptySince, seats: new Map(seats.map(s => [s.id, s])),
+    game: Object.assign(new Game(), game, { players: new Map(game.players) }),
+    // Let devices reclaim their seats before treating missing players as
+    // offline. Otherwise a sealed round could end as the first phone returns.
+    reclaimUntil: now + 12_000,
+  };
+}
+
+async function commit(room) {
+  const { code, game, seats, activeAt } = room;
+  const ids = [...game.players.keys()];
+  const connected = ids.some(id => seats.get(id)?.socket);
+  room.emptySince = connected ? null : room.emptySince ?? Date.now();
+  if (store) {
+    const snapshot = ids.length ? {
+      activeAt, emptySince: room.emptySince,
+      game: { ...game, players: [...game.players] },
+      seats: ids.map(id => {
+        const { token, seq, error } = seats.get(id);
+        return { id, token, seq, error };
+      }),
+    } : null;
+    const now = Date.now();
+    const ttl = Math.min(activeAt + IDLE_TTL, (room.emptySince ?? now) + EMPTY_TTL) - now;
+    const revision = await store.save(code, room.revision, snapshot, ttl).catch(() => null);
+    if (!revision) {
+      // Another process took over, or the outcome of a write is uncertain.
+      // Reconnect and load the committed snapshot before accepting any retries.
+      rooms.delete(code);
+      for (const seat of seats.values()) retry(seat.socket);
+      throw Error('reconnect');
+    }
+    room.revision = revision;
+    room.refreshAt = now + 60_000;
+    // When the last device disconnects the expiring snapshot owns the room.
+    // A returning tab uses the same restore path as after a process restart.
+    if (!connected) rooms.delete(code);
+  }
+  if (!ids.length) rooms.delete(code);
 }
 
 function throttle(budget, burst, interval) {
@@ -43,18 +108,14 @@ function reject(socket, error) {
 
 function broadcast(room) {
   const { game, seats } = room;
-  let connected = false;
   for (const [id, seat] of seats) {
     if (!game.players.has(id)) {
       seats.delete(id);
       reject(seat.socket, 'kicked');
     } else if (seat.socket) {
-      connected = true;
       send(seat.socket, { op: 'view', view: game.view(id) });
     }
   }
-  room.emptySince = connected ? null : room.emptySince ?? Date.now();
-  if (!seats.size) rooms.delete(room.code);
 }
 
 function errorCode(error) {
@@ -63,20 +124,29 @@ function errorCode(error) {
 
 function attach(socket) {
   const budget = {}, actionBudget = {};
+  let code;
   let room;
   let seat;
   const handshake = setTimeout(() => reject(socket, 'network'), 12_000);
 
-  function hello(message) {
+  async function hello(message) {
     const creating = message.op === 'create';
     const resuming = message.op === 'resume';
     if (!creating && !resuming && message.op !== 'join') return reject(socket, 'badRequest');
-    if (creating && rooms.size >= MAX_ROOMS) return reject(socket, 'busy');
+    if (!rooms.has(code) && rooms.size >= MAX_ROOMS) return reject(socket, 'busy');
     room = creating
-      ? { code: roomCode(), game: new Game(), seats: new Map() }
-      : rooms.get(message.code);
+      ? { code, game: new Game({ countdownMs: 3000 }), seats: new Map() }
+      : rooms.get(code);
+    if (!room && store) {
+      try { room = await restore(code); } catch { return retry(socket); }
+    }
+    if (socket.readyState !== WebSocket.OPEN) return;
     if (!room) return reject(socket, 'roomMissing');
-    if (room.game.tick()) broadcast(room);
+    if (room.game.tick() && rooms.has(code)) {
+      await commit(room);
+      broadcast(room);
+    }
+    if (socket.readyState !== WebSocket.OPEN) return;
     if (resuming) {
       // Public player IDs are deliberately distinct from private reconnect tokens.
       seat = [...room.seats.values()].find(s => s.token === message.token);
@@ -89,23 +159,25 @@ function attach(socket) {
       room.game.join(id, message.name, !creating && message.spectator === true);
       seat = { id, token: crypto.randomUUID(), seq: 0 };
       room.seats.set(id, seat);
-      if (creating) rooms.set(room.code, room);
     }
+    rooms.set(code, room);
     seat.socket = socket;
     clearTimeout(handshake);
     room.activeAt = Date.now();
+    await commit(room);
     send(socket, { op: 'welcome', code: room.code, token: seat.token, seq: seat.seq, error: seat.error });
     broadcast(room);
   }
 
-  function handle(message) {
-    if (seat.socket !== socket) return;
+  async function handle(message, receivedAt) {
+    if (seat?.socket !== socket || rooms.get(code) !== room || !room.seats.has(seat.id)) return;
     if (message.op === 'ping') return send(socket, { op: 'pong' });
     if (message.op === 'leave') {
       room.game.leave(seat.id);
       room.seats.delete(seat.id);
       seat.socket = null;
       socket.close();
+      await commit(room);
       return broadcast(room);
     }
     const { seq, action } = message;
@@ -119,12 +191,16 @@ function attach(socket) {
     seat.error = undefined;
     if (throttle(actionBudget, 24, 100)) {
       seat.error = 'rateLimit';
+      await commit(room);
       return send(socket, { op: 'ack', seq, error: seat.error });
     }
     const { game } = room;
     const before = game.version;
     game.tick();
     try {
+      if (action.type === 'guess' && game.phase === 'playing' && receivedAt < game.startedAt) {
+        throw Error('notPlaying');
+      }
       if (action.type === 'guess' && (action.game !== game.game || action.round !== game.round ||
           action.step !== game.step)) throw Error('notTurn');
       game.act(seat.id, action);
@@ -132,6 +208,7 @@ function attach(socket) {
     } catch (error) {
       seat.error = errorCode(error);
     }
+    await commit(room);
     send(socket, { op: 'ack', seq, error: seat.error });
     if (game.version !== before) broadcast(room);
   }
@@ -143,28 +220,55 @@ function attach(socket) {
     if (typeof data !== 'string' || data.length > 4096) return reject(socket, 'badRequest');
     try {
       const message = JSON.parse(data);
-      if (seat) handle(message);
-      else hello(message);
+      const first = !code;
+      if (first) {
+        code = message.op === 'create' ? roomCode() : message.code;
+        if (typeof code !== 'string' || !/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return reject(socket, 'badRequest');
+      }
+      const receivedAt = Date.now();
+      enqueue(code, () => first ? hello(message) : handle(message, receivedAt), e => {
+        if (e.message === 'reconnect') retry(socket);
+        else reject(socket, errorCode(e));
+      });
     } catch (error) {
       reject(socket, errorCode(error));
     }
   };
   socket.onclose = () => {
     clearTimeout(handshake);
-    if (seat?.socket !== socket || rooms.get(room.code) !== room) return;
-    seat.socket = null;
-    room.game.disconnect(seat.id);
-    broadcast(room);
+    if (!code) return;
+    enqueue(code, async () => {
+      if (seat?.socket !== socket || rooms.get(code) !== room || !room.seats.has(seat.id)) return;
+      seat.socket = null;
+      room.game.disconnect(seat.id);
+      await commit(room);
+      broadcast(room);
+    }, () => {});
   };
 }
 
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
+    if (queues.has(room.code)) continue;
     if ((room.emptySince && now - room.emptySince >= EMPTY_TTL) || now - room.activeAt >= IDLE_TTL) {
       rooms.delete(room.code);
       for (const seat of room.seats.values()) reject(seat.socket, 'roomExpired');
-    } else if (room.game.tick()) broadcast(room);
+      continue;
+    }
+    const before = room.game.version;
+    if (room.reclaimUntil && now >= room.reclaimUntil) {
+      room.reclaimUntil = 0;
+      for (const seat of room.seats.values()) if (!seat.socket) room.game.disconnect(seat.id);
+    }
+    room.game.tick();
+    const changed = room.game.version !== before;
+    if (changed || (store && !room.emptySince && now >= room.refreshAt)) {
+      enqueue(room.code, async () => {
+        await commit(room);
+        if (changed) broadcast(room);
+      }, () => {});
+    }
   }
   for (const [key, budget] of limits) if (now - budget.last > 120_000) limits.delete(key);
 }, 250);
@@ -183,7 +287,13 @@ const mime = {
 async function serve(request, info) {
   const url = new URL(request.url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
-  if (url.pathname === '/health') return new Response('ok');
+  if (url.pathname === '/health') {
+    const backend = !store ? 'memory' : await store.healthy() ? 'redis' : 'unavailable';
+    const ok = backend !== 'unavailable';
+    return new Response(ok ? 'ok' : 'unavailable', {
+      status: ok ? 200 : 503, headers: { 'X-Room-Store': backend, 'Cache-Control': 'no-store' },
+    });
+  }
   if (url.pathname === '/ws') {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response(null, { status: 426 });
     const origin = request.headers.get('origin');

@@ -2,6 +2,8 @@
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Connection } from '../transport.js';
 
@@ -14,45 +16,53 @@ Object.defineProperty(globalThis, 'sessionStorage', { value: {
   removeItem: key => storage.delete(key),
 } });
 
-before(async () => {
-  server = spawn('deno', [
-    'run', '--allow-net=127.0.0.1', '--allow-env=PORT,HOST,ALLOWED_ORIGINS', '--allow-read=.', 'server.js',
+async function launch(redis = '', port = 0) {
+  const allowed = 'PORT,HOST,ALLOWED_ORIGINS' + (redis ? ',ROOM_REDIS_URL' : '');
+  const processHandle = spawn('deno', [
+    'run', '--allow-net=127.0.0.1', '--allow-env=' + allowed, '--allow-read=.', 'server.js',
   ], {
     cwd: new URL('../', import.meta.url),
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', ALLOWED_ORIGINS: '' },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ALLOWED_ORIGINS: '', ROOM_REDIS_URL: redis },
     stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
   });
-  origin = await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.once('exit', code => reject(Error('Deno exited with ' + code)));
-    server.stdout.on('data', data => {
+  const url = await new Promise((resolve, reject) => {
+    processHandle.once('error', reject);
+    processHandle.once('exit', code => reject(Error('Deno exited with ' + code)));
+    processHandle.stdout.on('data', data => {
       const url = data.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
       if (url) resolve(url[0]);
     });
   });
+  return { server: processHandle, origin: url };
+}
+
+before(async () => {
+  ({ server, origin } = await launch());
 }, { timeout: 10_000 });
 
 after(() => server?.kill());
 
 async function until(condition, message = 'Server update timed out') {
-  const end = Date.now() + 4000;
+  const end = Date.now() + 6500;
   while (!condition()) {
     if (Date.now() > end) assert.fail(message);
     await sleep(10);
   }
 }
 
-function player(t) {
+function player(t, url = origin) {
   const errors = [], statuses = [], views = [];
-  const c = new Connection(origin, view => views.push(view), s => statuses.push(s), e => errors.push(e));
+  const c = new Connection(url, view => views.push(view), s => statuses.push(s), e => errors.push(e));
   t.after(() => c.close());
   return Object.assign(c, { errors, statuses, views });
 }
 
 test('only allowlisted static assets are served', async () => {
-  assert.equal(await (await fetch(origin + '/health')).text(), 'ok');
+  const health = await fetch(origin + '/health');
+  assert.equal(health.headers.get('x-room-store'), 'memory');
+  assert.equal(await health.text(), 'ok');
   assert.match((await fetch(origin + '/transport.js')).headers.get('Content-Type'), /javascript/);
-  for (const path of ['/server.js', '/.git/config', '/tests/server.test.js', '/assets/%2e%2e/server.js']) {
+  for (const path of ['/server.js', '/room-store.js', '/.git/config', '/tests/server.test.js', '/assets/%2e%2e/server.js']) {
     assert.equal((await fetch(origin + path)).status, 404);
   }
 });
@@ -105,8 +115,8 @@ test('session replacement requires the private token and invalidates the old con
   assert.equal(fresh.view.players.length, 1);
 });
 
-async function table(t, settings, secret = '5832') {
-  const dealer = player(t), a = player(t), b = player(t);
+async function table(t, settings, secret = '5832', url = origin) {
+  const dealer = player(t, url), a = player(t, url), b = player(t, url);
   dealer.create('Dealer');
   await until(() => dealer.view);
   a.join(dealer.code, 'Alex');
@@ -115,6 +125,16 @@ async function table(t, settings, secret = '5832') {
   dealer.send({ type: 'settings', settings });
   dealer.send({ type: 'start', secret });
   await until(() => [a, b, dealer].every(c => c.view.phase === 'playing'));
+  assert.equal(a.view.elapsed, 0);
+  assert.ok(a.view.startedAt > a.view.now && a.view.startedAt - a.view.now <= 3000);
+  assert.equal(row(a, a).canGuess, false);
+  a.send({ type: 'guess', guess: secret });
+  dealer.send({ type: 'pause' });
+  await until(() => a.errors.includes('notPlaying') && dealer.errors.includes('notPlaying'));
+  a.errors.length = dealer.errors.length = 0;
+  await until(() => [a, b].every(c => row(c, c).canGuess));
+  assert.ok(a.view.now >= a.view.startedAt);
+  assert.equal(row(a, a).attempts, 0);
   return { dealer, a, b };
 }
 
@@ -217,6 +237,7 @@ test('reconnect before an acknowledgment cannot double count; stale round number
 
 test('automatic dealer hides the secret even from host and ends the game on schedule', async t => {
   const { dealer, a, b } = await table(t, { auto: true, gameTime: 1 });
+  assert.equal(dealer.view.gameEnd - dealer.view.startedAt, 1000);
   assert.equal(dealer.view.dealer, null);
   assert.equal(row(dealer, dealer).canGuess, true);
   const choices = dealer.view.choices;
@@ -229,4 +250,130 @@ test('automatic dealer hides the secret even from host and ends the game on sche
   assert.equal(choices, [...new Set(dealer.view.secret)].sort().join(''));
   assert.equal(a.view.secret, dealer.view.secret);
   assert.deepEqual(a.view.winners, []);
+});
+
+// RESP2 loopback fixture for the exact commands used by the store. A developer
+// can also pass TEST_ROOM_REDIS_URL for a disposable Redis/Valkey instance.
+async function fixture(t) {
+  const values = new Map(), sockets = new Set();
+  const bulk = str => str == null ? '$-1\r\n' : '$' + Buffer.byteLength(str) + '\r\n' + str + '\r\n';
+  const db = createServer(socket => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.on('error', () => socket.destroy());
+    let data = Buffer.alloc(0), watched, queued;
+    function run([cmd, key, value, px, ttl, nx]) {
+      if (cmd === 'PING') return '+PONG\r\n';
+      if (cmd === 'GET') return bulk(values.get(key));
+      if (cmd === 'GETRANGE') return bulk((values.get(key) || '').slice(+value, +px + 1));
+      if (cmd === 'WATCH') {
+        watched = [key, values.get(key)];
+        return '+OK\r\n';
+      }
+      if (cmd === 'UNWATCH') {
+        watched = null;
+        return '+OK\r\n';
+      }
+      if (cmd === 'MULTI') {
+        queued = [];
+        return '+OK\r\n';
+      }
+      if (cmd === 'EXEC') {
+        const [k, old] = watched;
+        const command = queued;
+        watched = queued = null;
+        return values.get(k) === old ? '*1\r\n' + run(command) : '*-1\r\n';
+      }
+      if (queued) {
+        queued = [cmd, key, value, px, ttl, nx];
+        return '+QUEUED\r\n';
+      }
+      if (cmd === 'DEL') return ':' + Number(values.delete(key)) + '\r\n';
+      assert.equal(cmd, 'SET');
+      assert.equal(px, 'PX');
+      assert.ok(+ttl > 0 && +ttl <= 300_000);
+      if (nx === 'NX' && values.has(key)) return bulk(null);
+      values.set(key, value);
+      return '+OK\r\n';
+    }
+    socket.on('data', chunk => {
+      data = Buffer.concat([data, chunk]);
+      while (data.length) {
+        const end = data.indexOf('\r\n');
+        if (end < 0) return;
+        const count = +data.toString('ascii', 1, end);
+        const args = [];
+        let pos = end + 2;
+        for (let i = 0; i < count; i++) {
+          const next = data.indexOf('\r\n', pos);
+          if (next < 0) return;
+          const size = +data.toString('ascii', pos + 1, next);
+          pos = next + 2;
+          if (data.length < pos + size + 2) return;
+          args.push(data.toString('utf8', pos, pos + size));
+          pos += size + 2;
+        }
+        data = data.subarray(pos);
+        socket.write(run(args));
+      }
+    });
+  });
+  db.listen(0, '127.0.0.1');
+  await once(db, 'listening');
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    db.close();
+  });
+  return 'redis://127.0.0.1:' + db.address().port;
+}
+
+test('a process restart retains private seats, a sealed round and the latest deployment’s state', async t => {
+  const redis = process.env.TEST_ROOM_REDIS_URL || await fixture(t);
+  const start = async port => {
+    const app = await launch(redis, port);
+    t.after(() => app.server.kill());
+    const health = await fetch(app.origin + '/health');
+    assert.equal(health.headers.get('x-room-store'), 'redis');
+    return app;
+  };
+  const stop = async app => {
+    const exited = once(app.server, 'exit');
+    app.server.kill();
+    await exited;
+  };
+  const original = await start();
+  const { dealer, a, b } = await table(t, { mode: 'round', pool: 'greek' }, 'ΩΨΑΒ', original.origin);
+  const clients = [dealer, a, b];
+  const ids = clients.map(c => c.view.me);
+  a.send({ type: 'guess', guess: 'ΩΨΒΑ' });
+  await until(() => row(dealer, a).submitted && !a.pending.size);
+  await stop(original);
+  await start(new URL(original.origin).port);
+  await until(() => clients.every(c => c.statuses.includes('reconnecting') && c.status === 'connected'));
+  assert.deepEqual(clients.map(c => c.view.me), ids);
+  assert.equal(dealer.view.secret, 'ΩΨΑΒ');
+  assert.equal(b.view.secret, null);
+  assert.equal(row(b, a).history.length, 0);
+  assert.equal(row(a, a).history[0].score, null);
+  assert.equal(row(dealer, a).history[0].score, 2);
+
+  // Another server claims the same room while the previous deploy drains.
+  const replacement = await start();
+  const next = player(t, replacement.origin);
+  storage.set('ctc:' + next.url + ':' + dealer.code, dealer.hello.token);
+  assert.ok(next.resume(dealer.code));
+  await until(() => next.view);
+  next.send({ type: 'lock', locked: true });
+  await until(() => next.view.locked);
+  dealer.send({ type: 'end' }); // stale owner, conflicting sequence
+  await until(() => dealer.statuses.filter(s => s === 'reconnecting').length >= 2);
+  await stop(replacement);
+  next.close();
+  await until(() => clients.every(c => c.status === 'connected' && c.view.locked));
+  assert.equal(dealer.view.phase, 'playing');
+  assert.equal(row(a, a).attempts, 1);
+  b.send({ type: 'guess', guess: 'ΩΨΑΒ' });
+  await until(() => clients.every(c => c.view.phase === 'ended'));
+  assert.deepEqual(a.view.winners, [b.view.me]);
+  assert.deepEqual(clients.flatMap(c => c.errors), []);
 });

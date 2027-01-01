@@ -2,17 +2,22 @@
 // crosses the network. A transport must bind id to the sender, never to a
 // player ID specified inside a guess.
 export const defaults = Object.freeze({
-  length: 4, pool: 'numbers', custom: 'ABC123', repeats: true,
+  length: 4, pool: 'numbers', custom: 'ABC123', repeats: true, difficulty: 'easy',
   mode: 'free', attempts: 0, roundTime: 0, gameTime: 0,
   cooldown: 0, duplicates: true, maxPlayers: 12, spectators: true,
   lateJoin: false, target: 1, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false
 })
 
+export const reactions = Object.freeze(['👏', '🔥', '🎉', '😄', '🤯', '🤝'])
+const reactionCooldown = 2000
+const reactionLifetime = 2500
+const extraKeys = { easy: 0, medium: 2, hard: 5 }
 const numbers = '0123456789'
 const english = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const pools = { numbers, english, greek: 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ', mixed: english + numbers }
 const choices = {
   pool: [...Object.keys(pools), 'custom'],
+  difficulty: [...Object.keys(extraKeys), 'expert'],
   mode: ['free', 'round', 'turn', 'survival'],
   visibility: ['public', 'semi', 'private'],
   rotation: ['stay', 'next', 'winner', 'random']
@@ -62,6 +67,19 @@ export function generate(s) {
   return code
 }
 
+function gameChoices(settings, secret) {
+  const pool = alphabet(settings)
+  if (settings.difficulty === 'expert') return pool
+  const symbols = new Set(secret)
+  const unused = [...pool].filter(c => !symbols.has(c))
+  const count = Math.min(extraKeys[settings.difficulty], unused.length)
+  for (let i = 0; i < count; i++) {
+    // Sample without replacement, then order every key by the original alphabet.
+    symbols.add(unused.splice(randomIndex(unused.length), 1)[0])
+  }
+  return [...pool].filter(c => symbols.has(c)).join('')
+}
+
 function configure(previous, patch) {
   check(patch && typeof patch === 'object' && !Array.isArray(patch), 'badSettings')
   const s = { ...previous }
@@ -88,10 +106,14 @@ function resetPlayer(p) {
   p.best = null
   p.pending = null
   p.nextGuess = 0
+  p.played = false
 }
 
 export class Game {
-  constructor() {
+  constructor({ countdownMs = 0 } = {}) {
+    check(Number.isSafeInteger(countdownMs) && countdownMs >= 0)
+    this.countdownMs = countdownMs
+    this.reaction = null
     this.settings = { ...defaults }
     this.players = new Map()
     this.sequence = 0
@@ -105,6 +127,7 @@ export class Game {
 
   resetGame() {
     this.phase = 'lobby'
+    this.countingDown = false
     this.secret = null
     this.choices = ''
     this.turn = null
@@ -144,7 +167,10 @@ export class Game {
       check(!['playing', 'paused'].includes(this.phase) || this.settings.lateJoin, 'inProgress')
       check(this.members.length < this.settings.maxPlayers, 'roomFull')
     }
-    const p = { id, name, avatar: null, online: true, spectator, ready: false, wins: 0, points: 0, order: ++this.sequence }
+    const p = {
+      id, name, avatar: null, online: true, spectator, ready: false, order: ++this.sequence,
+      wins: 0, points: 0, games: 0, totalGuesses: 0, fastestSolve: null, lastReactionAt: null
+    }
     resetPlayer(p)
     this.players.set(id, p)
     if (!spectator && !this.host) this.host = id
@@ -173,6 +199,7 @@ export class Game {
 
   leave(id) {
     if (!this.players.delete(id)) return
+    if (this.reaction?.id === id) this.reaction = null
     if (id === this.host) this.host = (this.members.find(p => p.online) || this.members[0])?.id || null
     // A replacement may compete in the current game. Never promote them
     // to dealer (and hence expose the secret) until the lobby is open.
@@ -186,14 +213,20 @@ export class Game {
   act(id, action) {
     this.tick()
     const p = this.players.get(id)
-    check(p?.online && (!p.spectator || action?.type === 'avatar'), 'forbidden')
+    check(p?.online && (!p.spectator || ['avatar', 'react'].includes(action?.type)), 'forbidden')
     check(action && typeof action === 'object')
     const admin = id === this.host || id === this.dealer
     const lobby = this.phase === 'lobby'
     const now = Date.now()
     switch (action.type) {
+      case 'react':
+        check(reactions.includes(action.emoji))
+        check(p.lastReactionAt === null || now - p.lastReactionAt >= reactionCooldown, 'cooldown')
+        p.lastReactionAt = now
+        this.reaction = { id, emoji: action.emoji, at: now }
+        break
       case 'avatar':
-        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 12)
+        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 20)
         p.avatar = action.avatar
         break
       case 'ready':
@@ -236,25 +269,24 @@ export class Game {
           check(valid(action.secret, this.settings), 'badCode')
           this.secret = normalize(action.secret)
         }
-        // Always traverse the configured alphabet. Only membership is public,
-        // so permutations and repeated occurrences produce the same keys.
-        const symbols = new Set(this.secret)
-        this.choices = [...alphabet(this.settings)].filter(c => symbols.has(c)).join('')
+        this.choices = gameChoices(this.settings, this.secret)
         this.phase = 'playing'
-        this.startedAt = now
-        this.gameEnd = this.settings.gameTime ? now + this.settings.gameTime * 1000 : 0
-        if (this.settings.mode === 'turn') this.advance(now)
-        if (this.settings.mode === 'round') this.startClock(now)
+        this.countingDown = this.countdownMs > 0
+        this.startedAt = now + this.countdownMs
+        this.gameEnd = this.settings.gameTime ? this.startedAt + this.settings.gameTime * 1000 : 0
+        if (this.settings.mode === 'round') this.startClock(this.startedAt)
+        this.sync(now)
         break
       }
       case 'guess':
         check(id !== this.dealer, 'forbidden')
-        check(this.phase === 'playing', 'notPlaying')
+        check(this.phase === 'playing' && !this.countingDown, 'notPlaying')
         check(['game', 'round', 'step'].every(k => action[k] === undefined || action[k] === this[k]), 'notTurn')
         this.guess(p, action.guess, now)
         break
       case 'pause':
         check(admin && this.phase === 'playing', 'forbidden')
+        check(!this.countingDown, 'notPlaying')
         this.phase = 'paused'
         this.stoppedAt = now
         break
@@ -311,7 +343,10 @@ export class Game {
     let score = 0
     for (let i = 0; i < s.length; i++) if (guess[i] === this.secret[i]) score++
     p.nextGuess = s.cooldown ? now + s.cooldown * 1000 : 0
-    p.pending = { guess, score, round: this.round, at: now, winning: score === s.length, order: ++this.received }
+    p.pending = {
+      guess, score, round: this.round, at: now, elapsed: now - this.startedAt,
+      winning: score === s.length, order: ++this.received
+    }
     if (s.mode === 'round') return this.sync(now)
     this.reveal()
     if (this.winners.length || this.competitors.every(m => this.exhausted(m))) this.finish(now)
@@ -330,6 +365,15 @@ export class Game {
 
   finish(now) {
     this.reveal()
+    // Commit the session aggregates only once the game has ended. A pending
+    // round winner's solve time stops at submission, before any reveal delay.
+    for (const p of this.competitors) {
+      if (!p.played) continue
+      p.games++
+      p.totalGuesses += p.history.length
+      const last = p.history.at(-1)
+      if (last?.winning) p.fastestSolve = Math.min(p.fastestSolve ?? Infinity, last.elapsed)
+    }
     for (const id of this.winners) {
       const p = this.players.get(id)
       p.points++
@@ -337,13 +381,15 @@ export class Game {
     }
     if (this.phase !== 'paused') this.stoppedAt = now
     this.phase = 'ended'
+    this.countingDown = false
     this.choices = ''
     this.gameEnd = this.roundEnd = 0
     this.turn = null
   }
 
   startClock(now) {
-    this.roundEnd = this.settings.roundTime ? now + this.settings.roundTime * 1000 : 0
+    // A turn may be reassigned before GO if a device disconnects.
+    this.roundEnd = this.settings.roundTime ? Math.max(this.startedAt, now) + this.settings.roundTime * 1000 : 0
   }
 
   newRound(now) {
@@ -373,6 +419,9 @@ export class Game {
   // A dropped device must not stall others waiting for a turn or a reveal.
   sync(now) {
     if (this.phase !== 'playing') return
+    if (!this.countingDown) {
+      for (const p of this.competitors) if (p.online) p.played = true
+    }
     if (this.competitors.every(m => this.exhausted(m))) return this.finish(now)
     if (this.settings.mode === 'round' && this.competitors.some(p => p.pending) &&
         this.available.every(p => p.pending)) this.newRound(now)
@@ -389,6 +438,10 @@ export class Game {
   tick() {
     const now = Date.now()
     const previous = this.version
+    if (this.reaction && now - this.reaction.at >= reactionLifetime) {
+      this.reaction = null
+      this.version++
+    }
     const absent = id => {
       const p = this.players.get(id)
       return p && !p.online && now - p.offlineAt >= 45000
@@ -405,6 +458,11 @@ export class Game {
       this.version++
     }
     if (this.phase === 'playing') {
+      if (this.countingDown && now >= this.startedAt) {
+        this.countingDown = false
+        this.sync(now)
+        this.version++
+      }
       if (this.gameEnd && now >= this.gameEnd) {
         this.finish(this.gameEnd)
         this.version++
@@ -426,9 +484,20 @@ export class Game {
     const showAllHistory = id === this.dealer || this.settings.visibility === 'public' ||
       (ended && this.settings.revealHistory)
     const hidden = !full && this.settings.visibility === 'private'
-    const sorted = this.competitors.sort((a, b) =>
-      (b.best ?? -1) - (a.best ?? -1) || a.history.length - b.history.length ||
-      (a.history.at(-1)?.order || 0) - (b.history.at(-1)?.order || 0))
+    const compare = (a, b) => {
+      const wonA = this.winners.includes(a.id), wonB = this.winners.includes(b.id)
+      if (wonA || wonB) return Number(wonB) - Number(wonA)
+      return (b.best ?? -1) - (a.best ?? -1) || a.history.length - b.history.length
+    }
+    const sorted = this.competitors.filter(p => !ended || p.played).sort((a, b) =>
+      compare(a, b) || (a.history.at(-1)?.order || 0) - (b.history.at(-1)?.order || 0))
+    const ranks = new Map(), podium = []
+    let place = 0
+    sorted.forEach((p, index) => {
+      if (!index || compare(p, sorted[index - 1])) place = index + 1
+      ranks.set(p.id, place)
+      if (ended && place <= 3 && p.history.length) podium.push(p.id)
+    })
     const players = [...this.players.values()].map(p => {
       const own = id === p.id
       const visible = own || !hidden
@@ -445,25 +514,29 @@ export class Game {
         const { guess, score, round, at, winning } = p.pending
         history.push({ guess, score: full ? score : null, round, at, winning: full && winning })
       }
-      const rank = sorted.indexOf(p) + 1
+      const rank = ranks.get(p.id)
       return {
         id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
+        games: p.games, averageGuesses: p.games ? p.totalGuesses / p.games : null, fastestSolve: p.fastestSolve,
         attempts: visible ? p.history.length + Number(!!p.pending) : null,
         best: visible ? p.best : null,
         latest: visible ? p.history.at(-1)?.score ?? null : null,
         eliminated: visible && this.exhausted(p) && !this.winners.includes(p.id),
         submitted: !!p.pending, history,
         nextGuess: own && p.nextGuess ? p.nextGuess + extra : 0,
-        canGuess: own && !!rank && p.online && this.phase === 'playing' && !this.exhausted(p) &&
+        canGuess: own && !!rank && p.online && this.phase === 'playing' && !this.countingDown && !this.exhausted(p) &&
           !p.pending && (!this.turn || p.id === this.turn)
       }
     })
     return {
       me: id, host: this.host, dealer: this.dealer, phase: this.phase,
-      settings: { ...this.settings }, choices: this.choices, locked: this.locked, now,
+      settings: { ...this.settings }, countingDown: this.countingDown,
+      choices: this.countingDown ? '' : this.choices, locked: this.locked, now,
+      reaction: this.reaction && now - this.reaction.at < reactionLifetime ? { ...this.reaction } : null,
+      podium,
       startedAt: this.startedAt + extra,
-      elapsed: this.phase === 'lobby' ? 0 : (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt,
+      elapsed: this.phase === 'lobby' ? 0 : Math.max(0, (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt),
       gameEnd: this.gameEnd ? this.gameEnd + extra : 0, roundEnd: this.roundEnd ? this.roundEnd + extra : 0,
       game: this.game, round: this.round, step: this.step, turn: this.turn, limit: this.limit,
       secret: full ? this.secret : null, winners: [...this.winners], champions: [...this.champions], players

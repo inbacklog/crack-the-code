@@ -21,7 +21,7 @@
   font-weight: 750;
   text-align: left;
 }
-.game-rules :is(.rule-custom, .rule-repeats, .rule-visibility, .rule-revealHistory, .rule-maxPlayers,
+.game-rules :is(.rule-custom, .rule-repeats, .rule-difficulty, .rule-visibility, .rule-revealHistory, .rule-maxPlayers,
   .rule-duplicates, .rule-spectators, .rule-lateJoin, small) {
   grid-column: 1 / -1;
 }
@@ -102,6 +102,10 @@
 }
 .game-rules:has([name="rule-repeats"]:checked) .hint-with-repeats,
 .game-rules:has([name="rule-repeats"]:not(:checked)) .hint-without-repeats,
+.game-rules:has([value="easy"]:checked) .hint-easy,
+.game-rules:has([value="medium"]:checked) .hint-medium,
+.game-rules:has([value="hard"]:checked) .hint-hard,
+.game-rules:has([value="expert"]:checked) .hint-expert,
 .game-rules:has([value="free"]:checked) .hint-free,
 .game-rules:has([value="turn"]:checked) .hint-turn,
 .game-rules:has([value="round"]:checked) .hint-round,

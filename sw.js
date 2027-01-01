@@ -1,11 +1,12 @@
 const prefix = 'crack-the-code-'
-const cache = prefix + '4'
+const cache = prefix + '5'
 const files = [
   './',
   './index.html',
   './style.css',
   './rules.css',
   './app.js',
+  './assets/avatars.js',
   './game.js',
   './config.js',
   './transport.js',
