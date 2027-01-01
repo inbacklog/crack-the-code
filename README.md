@@ -51,6 +51,14 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 
 Άνοιξε τις **Βραδιές** στην αρχική οθόνη ή τις **Προτιμήσεις → Ιστορικό βραδιών** για να δεις τους νικητές των 20 τελευταίων ολοκληρωμένων σειρών και τουρνουά στα οποία συμμετείχες. Σε ισοπαλία εμφανίζονται όλοι οι νικητές. Το ιστορικό μένει στον συγκεκριμένο browser και κρατά μόνο ημερομηνία, είδος αγώνα, σκορ, ψευδώνυμα και avatar νικητών. Δεν περιλαμβάνει κωδικούς, προσπάθειες ή μηνύματα. Μπορείς να το διαγράψεις από την ίδια οθόνη.
 
+## ☕ Support development
+
+The coffee button at the bottom right opens the same two support options as [Inbacklog’s Wealth Goal Planner](https://github.com/inbacklog/wealth-goal-planner). During play, scroll down past the board to find it. Scan the matching QR, follow the link or copy the address for **Buy Me a Coffee** or **Bitcoin Lightning** (Wallet of Satoshi).
+
+Both QR images are bundled with the game and work offline after the first load. The dialog makes no requests to payment providers. Following a link opens the external service or a compatible wallet. Support is optional and the game remains free.
+
+**Κερνάς έναν καφέ;** Το κουμπί κάτω δεξιά ανοίγει δύο επιλογές στήριξης με QR, σύνδεσμο και αντιγραφή. Όσο παίζεις, κάνε κύλιση στο τέλος της σελίδας για να το βρεις. Κάθε καφές μάς βοηθά να συνεχίσουμε την ανάπτυξη του παιχνιδιού. Η στήριξη είναι προαιρετική και το παιχνίδι παραμένει δωρεάν.
+
 ## Player of the night
 
 The crown follows the highest positive room point total across all series and tournaments. Tied players share it. The house identifies the host. A short announcement calls out ties and players one win away from the series title. It uses only room totals and series or tournament standings.
@@ -184,6 +192,8 @@ Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits a
 Run `node tests/night.mjs` for a complete two-game series with a spectator, reversible voting, reconnection, new illustrated avatars, shared crowns, individual awards and recap image export in Greek and English.
 
 Run `node tests/auto.mjs` to verify the automatic dealer in three browser sessions, hidden secrets, simultaneous rounds, shared wins, rematch and return to a human dealer.
+
+Run `node tests/coffee.mjs` to verify the support button, both original QR files and link destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
 
 Run `node tests/fun.mjs` to check nickname dice, mystery avatars, three-person Emoji Party, private near misses after a sealed round, optional vault sound and local champion history across reloads and deletion.
 

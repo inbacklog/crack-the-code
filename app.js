@@ -6,6 +6,7 @@ import { leaders, nightRows, funAwards, announcement } from './assets/night.js'
 import { clearChampions, readChampions, rememberChampions } from './assets/champions.js'
 import { randomName, randomFace, revealFace, emojiParty } from './assets/fun.js'
 import { unlockVault } from './assets/vault-sound.js'
+import { createSupport } from './assets/coffee.js'
 import { openGuide } from './assets/guide.js'
 import { openInstall } from './assets/install.js'
 import { createChat } from './assets/chat.js'
@@ -78,6 +79,7 @@ const avatar = (name, choice) => {
 }
 
 const chat = createChat({ net, t, esc, modal, avatar, icon })
+const support = createSupport($('#supportCard'), t)
 
 function feedback(win = false) {
   if (buzz) navigator.vibrate?.(win ? [55, 45, 75] : 12)
@@ -155,6 +157,11 @@ function modal(heading, html) {
   dialog.innerHTML = `<div class="line"><h2 id="modalTitle">${heading}</h2>${
     tool('close', 'close', t('Close', 'Κλείσιμο'))
   }</div>${html}`
+  // Keep the game controls and active play dialogs free of donation prompts.
+  if (!document.body.classList.contains('in-play') && !$('#room-chat')) {
+    const scrollArea = dialog.querySelector('.rule-body') || dialog
+    scrollArea.insertAdjacentHTML('beforeend', support.button())
+  }
   if (!dialog.open) {
     // Chat opens below its toggle so a second tap on the bubble closes it.
     // Other dialogs still block the game until dismissed.
@@ -168,6 +175,7 @@ function modal(heading, html) {
   dialog.scrollTop = 0
 }
 function dismiss() {
+  support.close()
   if (resultURL) URL.revokeObjectURL(resultURL)
   resultURL = null
   if (chat.isOpen()) $('.chat-trigger')?.setAttribute('aria-expanded', 'false')
@@ -176,6 +184,11 @@ function dismiss() {
 }
 function top() {
   document.documentElement.lang = lang
+  const footer = $('#support-footer')
+  if (footer.lang !== lang) {
+    footer.lang = lang
+    footer.innerHTML = support.button()
+  }
   $('#top').innerHTML = `<div class="row">
     ${view ? tool('leave', 'exit', t('Leave room', 'Έξοδος')) : ''}
     ${btn('help', icon('help') + `<span>${how()}</span>`, 'nav help', title(how()))}
@@ -1211,6 +1224,8 @@ function render() {
   top()
   document.body.classList.toggle('room', !!view)
   const privacy = local && pass?.hidden
+  document.body.classList.toggle('in-play',
+    !!(privacy || secretSetup || view?.phase === 'playing' || view?.phase === 'paused'))
   stage.innerHTML = !view ? home() : privacy
     ? `<section class="pane center solo handoff">
     ${icon('lock', 40)}<p>${t('Pass the device to', 'Δώσε τη συσκευή στον παίκτη')}</p>
@@ -1504,6 +1519,7 @@ document.addEventListener('submit', (e) => {
   if (send({ type: 'settings', settings })) dismiss()
 })
 document.addEventListener('keydown', (e) => {
+  if (support.open) return
   if (chat.isOpen() && e.key === 'Escape' && !e.isComposing) {
     e.preventDefault()
     dismiss()
@@ -1530,7 +1546,7 @@ document.addEventListener('keydown', (e) => {
   }
 })
 document.addEventListener('paste', (e) => {
-  if (!$('#editor') || dialog.open || pending) return
+  if (!$('#editor') || dialog.open || support.open || pending) return
   if (pictures(view.settings.pool)) return
   const value = e.clipboardData.getData('text')
   if (!valid(value, view.settings, availableKeys())) return error('badCode')
@@ -1550,6 +1566,9 @@ document.addEventListener('click', async (e) => {
   const { act, value, id } = button.dataset
   if (act !== 'sound') feedback()
   switch (act) {
+    case 'coffee':
+      support.show()
+      break
     case 'language':
       lang = lang === 'en' ? 'el' : 'en'
       save('lang', lang)

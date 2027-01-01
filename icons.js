@@ -1,4 +1,6 @@
 const paths = {
+  coffee: 'M5 9h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V9Zm12 0h2a3 3 0 0 1 0 6h-2M3 22h17M8 2v3m4-4v4m4-3v3',
+  external: 'M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7m0-7L10 14',
   robot: 'M12 7V4m-1-2h2M4 13H2v3h2m16-3h2v3h-2M8 7h8a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-6a4 4 0 0 1 4-4ZM9 12v1m6-1v1m-5 4q2 1.4 4 0',
   replay: 'M3 11a9 9 0 1 1 2.5 7M3 4v7h7',
   bell: 'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0M12 2V1',

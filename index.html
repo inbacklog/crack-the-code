@@ -21,14 +21,19 @@
   <link rel="stylesheet" href="assets/chat.css">
   <link rel="stylesheet" href="assets/night.css">
   <link rel="stylesheet" href="assets/fun.css">
+  <link rel="stylesheet" href="assets/coffee.css">
   <script defer src="assets/qr.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <div id="sky" aria-hidden="true"></div>
-  <header id="top"></header>
-  <main id="stage"><noscript>Enable JavaScript to play. Χρειάζεται JavaScript για να παίξεις.</noscript></main>
+  <div id="game-screen">
+    <header id="top"></header>
+    <main id="stage"><noscript>Enable JavaScript to play. Χρειάζεται JavaScript για να παίξεις.</noscript></main>
+  </div>
+  <footer id="support-footer"></footer>
   <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+  <dialog id="supportCard" aria-labelledby="supportTitle" aria-describedby="supportIntro"></dialog>
   <div id="toast" role="status"></div>
   <div id="turn-status" role="status" aria-live="polite"></div>
 </body>
