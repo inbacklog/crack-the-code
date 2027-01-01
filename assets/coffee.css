@@ -77,7 +77,27 @@
   border: 1px solid #8e95dc42;
   --accent: var(--gold);
 }
-.support-method + .support-method { --accent: var(--aqua); }
+.support-picker {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+.support-picker button {
+  min-height: 43px;
+  padding: 6px 3px;
+  border: 1px solid #878dd175;
+  border-radius: 12px;
+  font-size: clamp(13px,3.8vw,15px);
+  background: #101435;
+}
+.support-picker [aria-pressed=true] {
+  color: var(--deep);
+  background: var(--gold);
+}
+.support-method[hidden] { display: none; }
+.support-method[data-method=lightning], .support-method[data-method=spark] { --accent: var(--aqua); }
+.support-method strong { color: var(--accent); }
+.support-method :is([dir=ltr]) { line-height: 1.4; }
 .support-method img {
   flex: none;
   width: 164px;
@@ -138,6 +158,13 @@
   .support-method bdi { font-size: 12px; }
   #supportTitle { gap: 6px; }
   #supportTitle svg { width: 21px; }
+}
+@media (max-width: 490px) {
+  .support-method:is([data-method=bitcoin],[data-method=spark]) {
+    flex-direction: column;
+    text-align: center;
+  }
+  .support-method:is([data-method=bitcoin],[data-method=spark]) bdi { font-size: 13px; }
 }
 @media print {
   #support-footer, .coffee-btn { display: none; }

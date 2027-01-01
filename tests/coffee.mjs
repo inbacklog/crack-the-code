@@ -12,6 +12,10 @@ const browser = await chromium.launch(options)
 const base = process.env.BASE_URL || 'http://127.0.0.1:8000/'
 const link = 'https://buymeacoffee.com/inbacklog'
 const address = 'doableshrimp862@walletofsatoshi.com'
+const bitcoin = 'bc1psws0u5ezpcwfr4xezjljy08nwazll0nnzkyg2u2vaqlljaul0llq2q8q5e'
+const spark = 'spark1pgss8affpsp7yc5jy24cr8xwq8rv404f5l4v590423gkyrgzgae99r3u3yvvdc'
+const wallets = [['coffee','supportCopyLink',link],['lightning','supportCopy',address],
+  ['bitcoin','copyBitcoin',bitcoin],['spark','copySpark',spark]]
 const errors = []
 const click = (p, action) => p.locator('[data-act="' + action + '"]:visible').first().click()
 const snapshot = async (p, name, fullPage = false) => {
@@ -58,13 +62,14 @@ async function support(p, stage, playing = false) {
   await card.locator('#supportClose').waitFor()
   assert.ok(await card.evaluate(el => el.open && el.scrollWidth <= el.clientWidth + 1 &&
     el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0))
-  for (const name of ['buymeacoffee','wallet-of-satoshi']) {
+  for (const name of ['buymeacoffee','wallet-of-satoshi','bitcoin-onchain','usdb-spark']) {
     await card.locator('img[src$="assets/' + name + '-qr.png"]').evaluate(img => img.decode())
   }
   const coffee = card.locator('a[href="' + link + '"]')
   assert.equal(await coffee.getAttribute('target'),'_blank')
   assert.ok(await coffee.evaluate(a => a.relList.contains('noopener') && a.relList.contains('noreferrer')))
-  assert.ok(await card.locator('a[href="lightning:' + address + '"]').isVisible())
+  assert.equal(await card.locator('a[href="lightning:' + address + '"]').count(),1)
+  assert.equal(await card.locator('a[href="bitcoin:' + bitcoin + '"]').count(),1)
   if (playing) {
     assert.ok(guess.trim())
     await p.keyboard.press('Backspace')
@@ -74,10 +79,12 @@ async function support(p, stage, playing = false) {
     await p.keyboard.press('Escape')
   } else {
     if (stage.startsWith('home')) await snapshot(p,stage.replace('home','card'))
-    await card.locator('#supportCopyLink').click()
-    await p.waitForFunction(value => globalThis.copied === value,link)
-    await card.locator('#supportCopy').click()
-    await p.waitForFunction(value => globalThis.copied === value,address)
+    for (const [id, button, value] of wallets) {
+      await card.locator('[data-support=' + id + ']').click()
+      assert.equal(await card.locator('.support-method:visible').getAttribute('data-method'),id)
+      await card.locator('#' + button).click()
+      await p.waitForFunction(value => globalThis.copied === value,value)
+    }
     await card.locator('#supportClose').click()
   }
   await card.waitFor({state:'hidden'})
@@ -91,6 +98,8 @@ try {
   for (const [file, hash] of [
     ['buymeacoffee-qr.png','1bc5e0e77c26e387af9d19fa18cef0931929a97537b1aa5aab420382d90f7774'],
     ['wallet-of-satoshi-qr.png','51c5387e6b1f9fd7d6448fcc107e46ff2e65613d01a0303000ad29b0ea6a5daf'],
+    ['bitcoin-onchain-qr.png','4c104e5691188052c2a8aac28a7441a5c5f828a3c2c7fb2cb6fa425b4f4d132b'],
+    ['usdb-spark-qr.png','3cb87fe33171c408912cefce5de496654e2908ff62faf2daab0a73fe9990f63c'],
   ]) {
     const bytes = await (await host.request.get(new URL('assets/' + file, base).href)).body()
     assert.equal(createHash('sha256').update(bytes).digest('hex'),hash)
@@ -131,8 +140,9 @@ try {
   await phone.locator('#supportCard[open] img').last().evaluate(img => img.decode())
   await snapshot(phone,'card-phone')
   await phone.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')) })
-  for (const [id, value] of [['supportCopyLink',link],['supportCopy',address]]) {
-    await phone.locator('#' + id).click()
+  for (const [id, button, value] of wallets) {
+    await phone.locator('[data-support=' + id + ']').click()
+    await phone.locator('#' + button).click()
     await phone.waitForFunction(text => getSelection().toString() === text,value)
   }
   await phone.mouse.click(4,4)

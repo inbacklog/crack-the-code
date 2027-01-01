@@ -53,11 +53,11 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 
 ## ☕ Support development
 
-The coffee button at the bottom right opens the same two support options as [Inbacklog’s Wealth Goal Planner](https://github.com/inbacklog/wealth-goal-planner). During play, scroll down past the board to find it. Scan the matching QR, follow the link or copy the address for **Buy Me a Coffee** or **Bitcoin Lightning** (Wallet of Satoshi).
+The coffee button at the bottom right opens four support options. During play, scroll down past the board to find it. Choose **Buy Me a Coffee**, **BTC via Lightning**, **BTC on-chain** or **Bitcoin USD (USDB) via Spark**. Scan the QR or copy the address for the option you selected.
 
-Both QR images are bundled with the game and work offline after the first load. The dialog makes no requests to payment providers. Following a link opens the external service or a compatible wallet. Support is optional and the game remains free.
+The four QR images are bundled with the game and work offline after the first load. The dialog makes no requests to payment providers. Following a link opens the external service or a compatible wallet. Support is optional and the game remains free.
 
-**Κερνάς έναν καφέ;** Το κουμπί κάτω δεξιά ανοίγει δύο επιλογές στήριξης με QR, σύνδεσμο και αντιγραφή. Όσο παίζεις, κάνε κύλιση στο τέλος της σελίδας για να το βρεις. Κάθε καφές μάς βοηθά να συνεχίσουμε την ανάπτυξη του παιχνιδιού. Η στήριξη είναι προαιρετική και το παιχνίδι παραμένει δωρεάν.
+**Κερνάς έναν καφέ;** Το κουμπί κάτω δεξιά ανοίγει τέσσερις επιλογές στήριξης με QR και αντιγραφή. Επίλεξε Buy Me a Coffee, BTC μέσω Lightning, Bitcoin on-chain ή Bitcoin USD (USDB) μέσω Spark. Όσο παίζεις, κάνε κύλιση στο τέλος της σελίδας για να το βρεις. Η στήριξη είναι προαιρετική και το παιχνίδι παραμένει δωρεάν.
 
 ## Player of the night
 
@@ -193,7 +193,7 @@ Run `node tests/night.mjs` for a complete two-game series with a spectator, reve
 
 Run `node tests/auto.mjs` to verify the automatic dealer in three browser sessions, hidden secrets, simultaneous rounds, shared wins, rematch and return to a human dealer.
 
-Run `node tests/coffee.mjs` to verify the support button, both original QR files and link destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
+Run `node tests/coffee.mjs` to verify the support button, all four QR files and destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
 
 Run `node tests/fun.mjs` to check nickname dice, mystery avatars, three-person Emoji Party, private near misses after a sealed round, optional vault sound and local champion history across reloads and deletion.
 

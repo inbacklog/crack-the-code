@@ -1,9 +1,17 @@
 import { icon } from '../icons.js'
 
-// These two public destinations and the original QR images are shared with
-// Inbacklog's Wealth Goal Planner. Nothing here needs room or player data.
-const coffee = 'https://buymeacoffee.com/inbacklog'
-const lightning = 'doableshrimp862@walletofsatoshi.com'
+// These are public receiving addresses only. Opening this panel never contacts
+// a provider and never needs room or player information.
+const methods = [
+  { id: 'coffee', name: 'Buy Me a Coffee', tab: 'Buy Me a Coffee', file: 'buymeacoffee',
+    value: 'https://buymeacoffee.com/inbacklog', button: 'supportCopyLink' },
+  { id: 'lightning', name: 'Bitcoin Lightning', tab: 'BTC · Lightning', file: 'wallet-of-satoshi',
+    value: 'doableshrimp862@walletofsatoshi.com', button: 'supportCopy', scheme: 'lightning:' },
+  { id: 'bitcoin', name: 'Bitcoin on-chain (BTC)', tab: 'BTC · On-chain', file: 'bitcoin-onchain',
+    value: 'bc1psws0u5ezpcwfr4xezjljy08nwazll0nnzkyg2u2vaqlljaul0llq2q8q5e', button: 'copyBitcoin', scheme: 'bitcoin:' },
+  { id: 'spark', name: 'Bitcoin USD (USDB) · Spark', tab: 'USDB · Spark', file: 'usdb-spark',
+    value: 'spark1pgss8affpsp7yc5jy24cr8xwq8rv404f5l4v590423gkyrgzgae99r3u3yvvdc', button: 'copySpark' },
+]
 
 export function createSupport(card, t) {
   const title = () => t('Buy us a coffee?', 'Κερνάς έναν καφέ;')
@@ -12,23 +20,17 @@ export function createSupport(card, t) {
     ${icon('coffee', 21)}<span aria-hidden="true">${title()}</span>
   </button>`
 
-  function method(wallet) {
-    const name = wallet ? 'Bitcoin Lightning' : 'Buy Me a Coffee'
-    const address = wallet ? lightning.replace('@', '@<wbr>') : coffee.slice('https://'.length).replace('/', '/<wbr>')
-    const href = wallet ? 'lightning:' + lightning : coffee
-    const file = wallet ? 'wallet-of-satoshi' : 'buymeacoffee'
-    const label = wallet ? t('Copy address', 'Αντιγραφή διεύθυνσης') : t('Copy link', 'Αντιγραφή link')
-    const alt = wallet ? 'Wallet of Satoshi' : name
-    return `<section class="support-method">
-      <img width="164" height="164" src="assets/${file}-qr.png" alt="${t('QR code for ', 'Κωδικός QR για ')}${alt}">
+  function method({ id, name, file, value, button, scheme }) {
+    const coffee = id === 'coffee'
+    const label = coffee ? t('Copy link', 'Αντιγραφή link') : t('Copy address', 'Αντιγραφή διεύθυνσης')
+    const address = coffee ? value.slice('https://'.length).replace('/', '/<wbr>') : value.replace('@', '@<wbr>')
+    const link = coffee ? value : scheme ? scheme + value : null
+    const details = `<strong>${name}${link ? icon('external', 15) : ''}</strong><bdi dir="ltr">${address}</bdi>`
+    return `<section class="support-method" data-method="${id}" ${coffee ? '' : 'hidden'}>
+      <img width="164" height="164" src="assets/${file}-qr.png" alt="${t('QR code for ', 'Κωδικός QR για ')}${name}">
       <div>
-        <a href="${href}" ${wallet ? '' : 'target="_blank"'} rel="noopener noreferrer" aria-label="${name}">
-          <strong>${name} ${icon('external', 15)}</strong>
-          <bdi dir="ltr">${address}</bdi>
-        </a>
-        <button type="button" id="${wallet ? 'supportCopy' : 'supportCopyLink'}">
-          ${icon('copy', 16)}${label}
-        </button>
+        ${link ? `<a href="${link}" ${coffee ? 'target="_blank"' : ''} rel="noopener noreferrer" aria-label="${name}">${details}</a>` : details}
+        <button type="button" id="${button}">${icon('copy', 16)}${label}</button>
       </div>
     </section>`
   }
@@ -59,11 +61,24 @@ export function createSupport(card, t) {
       'Every coffee helps us keep developing Crack the Code. Thank you for playing!',
       'Κάθε καφές μάς βοηθά να συνεχίσουμε την ανάπτυξη του Crack the Code. Ευχαριστούμε που παίζεις!',
     )}</p>
-    ${method(false)}${method(true)}
+    <div class="support-picker" role="group" aria-labelledby="supportTitle">
+      ${methods.map(({id, tab}) => `<button type="button" data-support="${id}" aria-pressed="${id === 'coffee'}">${tab}</button>`).join('')}
+    </div>
+    ${methods.map(method).join('')}
     <p role="status">${t('Support is optional. The game stays free.', 'Η στήριξη είναι προαιρετική. Το παιχνίδι παραμένει δωρεάν.')}</p>`
     card.querySelector('#supportClose').onclick = () => card.close()
-    card.querySelector('#supportCopy').onclick = e => copy(e.currentTarget, lightning)
-    card.querySelector('#supportCopyLink').onclick = e => copy(e.currentTarget, coffee)
+    const status = card.querySelector('[role=status]')
+    const note = status.textContent
+    for (const { id, button, value } of methods) {
+      card.querySelector('#' + button).onclick = e => copy(e.currentTarget, value)
+      card.querySelector(`[data-support="${id}"]`).onclick = () => {
+        for (const tab of card.querySelectorAll('[data-support]')) tab.setAttribute('aria-pressed', String(tab.dataset.support === id))
+        for (const pane of card.querySelectorAll('[data-method]')) pane.hidden = pane.dataset.method !== id
+        status.textContent = id === 'spark'
+          ? t('Use a wallet that supports USDB on Spark.', 'Χρησιμοποίησε πορτοφόλι που υποστηρίζει USDB στο Spark.')
+          : note
+      }
+    }
     card.showModal()
     card.scrollTop = 0
   }
