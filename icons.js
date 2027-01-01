@@ -1,4 +1,8 @@
 const paths = {
+  replay: 'M3 11a9 9 0 1 1 2.5 7M3 4v7h7',
+  bell: 'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0M12 2V1',
+  install: 'M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5',
+  medal: 'M5 3h5l4 7m5-7h-5l-4 7M6 16a6 6 0 1 0 12 0 6 6 0 1 0-12 0M12 14v4m-2-2h4',
   notes: 'M6 3H4v18h16v-8M8 3h3M8 8H2m6 5H2m6 5H2m8-5 1-4 8-8 3 3-8 8-4 1Zm7-10 3 3',
   plus: 'M12 5v14M5 12h14',
   create:

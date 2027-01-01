@@ -1,11 +1,20 @@
 const prefix = 'crack-the-code-'
-const cache = prefix + '7'
+const cache = prefix + '8'
 const files = [
   './',
   './index.html',
   './style.css',
   './rules.css',
   './app.js',
+  './manifest.webmanifest',
+  './assets/guide.js',
+  './assets/guide.css',
+  './assets/install.js',
+  './assets/install.css',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
+  './assets/maskable-512.png',
+  './assets/apple-touch-icon.png',
   './assets/avatars.js',
   './assets/pictures.js',
   './assets/animals.js',
@@ -49,4 +58,27 @@ self.addEventListener('fetch', (event) => {
       return response
     }).catch(() => caches.open(cache).then((c) => c.match(key))),
   )
+})
+
+// A hidden tab with a live socket can request a turn alert. Only the source
+// tab id is needed to bring the right room back into focus.
+self.addEventListener('message', event => {
+  const client = event.source
+  if (!client?.id || event.data?.type !== 'turn') return
+  const tag = 'ctc-turn-' + client.id
+  event.waitUntil((async () => {
+    if (!self.registration.getNotifications) return
+    const alerts = await self.registration.getNotifications({tag})
+    for (const alert of alerts) alert.close()
+    if (!event.data.show || client.visibilityState !== 'hidden') return
+    await self.registration.showNotification('Crack the Code', {
+      body: event.data.greek ? 'Είναι η σειρά σου!' : 'It’s your turn!',
+      icon: './assets/icon-192.png', tag, data: {client:client.id},
+    })
+  })().catch(() => {}))
+})
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  const id = event.notification.data?.client
+  if (id) event.waitUntil(self.clients.get(id).then(client => client?.focus()))
 })

@@ -1,0 +1,51 @@
+.install-guide {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.install-brand {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.install-brand img {
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #111238;
+}
+.install-brand strong {
+  color: var(--gold);
+  font-size: 18px;
+  font-weight: 1000;
+}
+.install-guide p {
+  margin: 4px 0;
+}
+.install-guide a,
+.install-guide summary {
+  color: var(--aqua);
+}
+.install-guide details {
+  margin-top: 9px;
+  padding: 0 13px;
+  background: #101432;
+  border: 1px solid #52588c;
+  border-radius: 14px;
+}
+.install-guide summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 900;
+}
+.install-guide ol {
+  padding-left: 1.4em;
+  margin: 0 0 14px;
+}
+.install-guide li + li {
+  margin-top: 6px;
+}
+.install-guide li::marker { color: var(--gold); }
+.install-guide .tiny { margin-top: 12px; }
+.install-guide .install-state:not(:empty) {
+  color: var(--aqua);
+  margin: 12px 0;
+}

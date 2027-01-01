@@ -2,6 +2,8 @@ import { alphabet, Game, generate, normalize, reactions, valid } from './game.js
 import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
 import { openNotes, clearNotes } from './assets/notes.js'
 import { resultsImage } from './assets/results.js'
+import { openGuide } from './assets/guide.js'
+import { openInstall } from './assets/install.js'
 import { pictures, picture, pictureName } from './assets/pictures.js'
 import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
@@ -169,37 +171,93 @@ function top() {
     ${tool('preferences', 'sliders', t('Preferences', 'Προτιμήσεις'))}
     </div>`
 }
-function help() {
-  modal(
-    how(),
-    `<p>${
-      t(
-        'The dealer sets a secret. On Easy, your keyboard shows only its characters, once each. Medium adds up to 2 extra keys, Hard up to 5. Expert shows the full set. Each guess tells you how many characters are in the right spot.',
-        'Ο dealer βάζει έναν κωδικό. Στην εύκολη δυσκολία βλέπεις μόνο τους χαρακτήρες του, μία φορά τον καθένα. Στη μέτρια βλέπεις έως 2 επιπλέον πλήκτρα, στη δύσκολη έως 5. Οι ειδικοί παίζουν με όλα τα πλήκτρα. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
-      )
-    }</p>
-  <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4, false, 'numbers')}
-  <p>${t('Pick a guess to see its score.', 'Διάλεξε μια προσπάθεια για να δεις το σκορ.')}</p>
-  <div class="row center">${
-      ['2385', '5328', '5823', '5832'].map((n) => btn('example', n, 'mini', `data-value="${n}"`)).join('')
-    }</div>
-  <h2 id="example" aria-live="polite">… / 4</h2></div>
-  <p>${
-      t(
-        'Invite friends with your link or QR. Choose a computer dealer if everyone wants to guess. In Pass & Play, hand the device over behind a privacy screen.',
-        'Στείλε link ή QR στην παρέα. Για να παίξετε όλοι, βάλε τον υπολογιστή ως dealer. Στην ίδια συσκευή, δώσε το κινητό στον επόμενο όταν κρυφτούν τα στοιχεία σου.',
-      )
-    }</p>
-  <p>${
-      t(
-        'The first exact guess wins. In Rounds, everyone gets one try before scores appear and several players can win together. Each win earns a point. Reach the win target to take the series.',
-        'Κερδίζει όποιος το βρει πρώτος. Στη λειτουργία με γύρους, παίζετε από μία φορά πριν εμφανιστούν τα σκορ και μπορεί να κερδίσουν πολλοί μαζί. Κάθε νίκη δίνει έναν πόντο. Φτάσε τον στόχο νικών για να πάρεις τη σειρά.',
-      )
-    }</p>
-  <p>${t('Use Notes to mark possible characters in each slot. Only you can see your notes. In a tournament everyone deals once. The highest total wins. Dealer Challenge rewards the dealer when time or guesses run out without a solution.',
-    'Στις Σημειώσεις σημείωσε πιθανούς χαρακτήρες για κάθε θέση. Μόνο εσύ βλέπεις τις σημειώσεις σου. Στο τουρνουά όλοι γίνονται dealer μία φορά. Κερδίζει όποιος μαζέψει τους περισσότερους πόντους. Στην πρόκληση dealer ο dealer κερδίζει αν λήξει ο χρόνος ή τελειώσουν οι προσπάθειες χωρίς λύση.')}</p>
-  ${primary('close', t('Got it', 'Το έπιασα'))}`,
-  )
+const practiceTitle = () => t('Practice game', 'Εξάσκηση')
+const collectionTitle = () => t('Achievements', 'Επιτεύγματα')
+const installTitle = () => t('Add to home screen', 'Προσθήκη στην αρχική οθόνη')
+
+function help(practice = false) {
+  const live = view?.phase === 'playing'
+  modal(how(), `${live ? `<p class="tiny">${t('The game continues while you read.', 'Η παρτίδα συνεχίζεται όσο διαβάζεις.')}</p>` : ''}<div id="guide"></div>`)
+  openGuide($('#guide'), t, practice)
+}
+
+// No seat ids, room codes or nicknames are needed for the device collection.
+// Shared-device players see their room's achievements separately.
+const badgeKeys = ['lucky', 'speed', 'comeback', 'vault']
+const collection = new Set((read('badges') || '').split(',').filter(k => badgeKeys.includes(k)))
+function collectBadges() {
+  if (local && !solo()) return
+  const before = collection.size
+  for (const key of me()?.badges || []) if (badgeKeys.includes(key)) collection.add(key)
+  if (before !== collection.size) save('badges', [...collection].join(','))
+}
+function showCollection() {
+  const descriptions = {
+    lucky: t('Solve the code on your first guess.', 'Βρες τον κωδικό με την πρώτη προσπάθεια.'),
+    speed: t('Solve in under 10 seconds.', 'Βρες τη λύση σε λιγότερο από 10 δευτερόλεπτα.'),
+    comeback: t('Win on the last allowed guess, with a limit of at least two.', 'Κέρδισε στην τελευταία προσπάθεια με όριο τουλάχιστον δύο.'),
+    vault: t('Win a Dealer Challenge as the dealer.', 'Κέρδισε την πρόκληση ως dealer.'),
+  }
+  const shared = local && !solo()
+  const holders = key => shared ? view.players.filter(p => p.badges?.includes(key)).map(p => esc(p.name)).join(', ') : ''
+  const has = key => shared ? !!holders(key) : collection.has(key)
+  const count = badgeKeys.filter(has).length
+  const who = shared ? t('This session', 'Αυτή η σειρά') : t('This device', 'Αυτή η συσκευή')
+  modal(collectionTitle(), `<section class="collection">
+    <div class="line"><strong>${who}</strong><b>${count} / ${badgeKeys.length}</b></div>
+    <div class="progress-gems">${badgeKeys.map(k => `<i class="${has(k) ? 'lit' : ''}"></i>`).join('')}</div>
+    ${badgeKeys.map(k => {
+      const [art, ...name] = badgeTitle(k).split(' ')
+      return `<div class="badge-card ${has(k) ? 'earned' : ''}">
+        <span aria-hidden="true">${art}</span>
+        <div><strong>${name.join(' ')}</strong><p>${descriptions[k]}</p>
+          ${holders(k) ? `<small>${holders(k)}</small>` : ''}
+        </div>${has(k) ? icon('check',20) : icon('lock',18)}
+      </div>`
+    }).join('')}
+    <p class="tiny">${t('Turn on Achievements in Game settings before you play. Solo and online badges stay in this browser. Pass & Play awards belong to that session.',
+      'Άνοιξε τα Επιτεύγματα στις Ρυθμίσεις παιχνιδιού πριν παίξεις. Στο Σόλο και online οι τίτλοι μένουν σε αυτόν τον browser. Στην ίδια συσκευή η παρέα κερδίζει τίτλους για τη συγκεκριμένη σειρά.')}</p>
+  </section>`)
+}
+
+const turnTitle = () => t('It’s your turn!', 'Είναι η σειρά σου!')
+const canNotify = () => 'Notification' in globalThis && 'serviceWorker' in navigator && 'ServiceWorkerRegistration' in globalThis &&
+  typeof Notification.requestPermission === 'function' && 'showNotification' in ServiceWorkerRegistration.prototype
+let systemAlerts = read('turnAlerts') === 'on' && canNotify() && Notification.permission === 'granted'
+let activeTurn = '', alertSent = false
+const pageTitle = document.title
+function turnMessage(show) {
+  if (!show && !alertSent) return
+  alertSent = show
+  navigator.serviceWorker?.controller?.postMessage({type:'turn', show, greek:lang === 'el'})
+}
+function updateTurn() {
+  const active = !local && net.status === 'connected' && view?.phase === 'playing' &&
+    view.turn === view.me && me()?.canGuess
+  const key = active ? [view.me, view.game, view.step].join('/') : ''
+  if (key === activeTurn) return
+  activeTurn = key
+  document.title = key ? `${turnTitle()} · ${pageTitle}` : pageTitle
+  $('#turn-status').textContent = key ? turnTitle() : ''
+  if (!key) return turnMessage(false)
+  if (systemAlerts && document.hidden) turnMessage(true)
+  else feedback()
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) turnMessage(false)
+})
+async function toggleAlerts() {
+  if (!canNotify()) return
+  if (systemAlerts) {
+    systemAlerts = false
+    turnMessage(false)
+  } else {
+    try {
+      systemAlerts = (await Notification.requestPermission()) === 'granted'
+    } catch { systemAlerts = false }
+  }
+  save('turnAlerts', systemAlerts ? 'on' : 'off')
+  if (dialog.open && dialog.querySelector('[data-act=turn-alerts]')) preferences()
 }
 function home() {
   const name = `<label class="nick" for="nick">${nameTitle()}</label>
@@ -248,7 +306,11 @@ function home() {
     ${mainButton('join', 'enter', t('Join room', 'Μπες σε δωμάτιο'), 'purple')}
     <div class="or">${t('or', 'ή')}</div>
     <div class="local-modes">${btn('solo', icon('user', 21) + soloTitle(), 'big navy')}
-      ${btn('offline', icon('phone', 21) + passTitle(), 'big navy')}</div></div>`}
+      ${btn('offline', icon('phone', 21) + passTitle(), 'big navy')}</div></div>
+    <div class="game-links">
+      ${btn('practice', icon('play',17) + practiceTitle(), 'plain')}
+      ${btn('collection', icon('medal',18) + collectionTitle(), 'plain')}
+    </div>`}
   return `<section class="home ${screen}"><div class="hero"><img src="assets/heist.webp" alt="Crack the Code" width="1254" height="1254" fetchpriority="high"></div><div class="menu">${body}</div></section>`
 }
 
@@ -442,6 +504,7 @@ function lobby() {
     ${tournamentPanel()}
     <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${statsLink()}
+    ${s.achievements ? btn('collection',icon('medal',17)+collectionTitle(),'mini') : ''}
   </section></div>`
 }
 function slots(value, length, edit = false, pool = view?.settings.pool) {
@@ -891,7 +954,8 @@ function playing() {
     }</p>
     ${primary('pass', t('Hide & pass', 'Απόκρυψη και αλλαγή'), 'phone')}`
   } else if (p.canGuess) {
-    body = `<div class="line"><h2>${local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
+    body = `${view.turn === view.me && !local ? `<div class="turn-cue">${icon('bell',18)}${turnTitle()}</div>` : ''}
+    <div class="line"><h2>${local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
     <small>${t('Try', 'Προσπάθεια')} ${p.attempts + 1}${view.limit ? ' / ' + view.limit : ''}</small></div>${
       editor(false)
     }`
@@ -920,6 +984,7 @@ function playing() {
 }
 function ended() {
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
+  const rematch = admin() && !activeTournament()
   return `<div class="layout"><div class="stack">
     <section class="reveal pane center">${podium() || icon('unlock', 54)}
     <h2>${solo() ? (view.winners.length ? t('Code cracked!', 'Το βρήκες!') : t('Game over', 'Τέλος παρτίδας'))
@@ -933,8 +998,14 @@ function ended() {
       : t('The secret code', 'Ο μυστικός κωδικός')
   }</p>
     ${slots(view.secret, view.settings.length)}${timers()}
+    ${rematch ? primary('rematch', t('Rematch', 'Ρεβάνς'), 'replay') +
+      `<small class="rematch-hint">${view.settings.auto
+        ? t('Same rules, fresh code.', 'Ίδιοι κανόνες, νέος κωδικός.')
+        : t('Same rules. The next dealer picks a code.', 'Ίδιοι κανόνες. Ο dealer επιλέγει νέο κωδικό.')}</small>` : ''}
     ${
-    admin()
+    rematch
+      ? btn('again', icon('sliders',17) + (solo() ? t('Change settings', 'Άλλαξε ρυθμίσεις') : t('Back to lobby', 'Στο δωμάτιο')), 'mini share-results')
+      : admin()
       ? primary(
         'again',
         view.tournament?.replay ? t('Replay this deal', 'Επανάληψη παρτίδας') :
@@ -945,6 +1016,7 @@ function ended() {
       : `<p>${t('Waiting for the next game…', 'Αναμονή για την επόμενη παρτίδα…')}</p>`
   }
     ${btn('results', icon('share', 17) + shareTitle(), 'mini share-results')}
+    ${view.settings.achievements ? btn('collection',icon('medal',17)+collectionTitle(),'mini share-results') : ''}
     ${reactionStrip()}</section>
     ${historyPane()}</div><div class="stack">${board()}
     <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}</section>
@@ -1012,6 +1084,9 @@ function receive(next) {
     }
   } else if (pending && self(view).attempts !== self(next).attempts) resetEntry()
   view = next
+  if (!local && phaseChange && next.phase === 'lobby' && next.rematch && next.dealer === next.me) secretSetup = true
+  if (next.settings.achievements) collectBadges()
+  updateTurn()
   if (freshReaction) showReaction(next.reaction)
   if (scoreUpdate) {
     $('#board').outerHTML = board()
@@ -1043,7 +1118,10 @@ function status(s) {
     dismiss()
     history.replaceState(null, '', location.pathname)
   }
-  if (s !== 'connected') render()
+  if (s !== 'connected') {
+    updateTurn()
+    render()
+  }
 }
 function newSolo() {
   clearNotes()
@@ -1129,7 +1207,12 @@ function send(action) {
       ? action.id
       : local.host
     local.act(actor, action)
-    if (action.type === 'start' && !solo()) return handoff()
+    if (action.type === 'rematch' && !local.settings.auto) {
+      handoff(true)
+      secretSetup = true
+      return true
+    }
+    if ((action.type === 'start' || action.type === 'rematch') && !solo()) return handoff()
     if (action.type === 'guess') {
       resetEntry()
       if (!solo()) pass = { done: true }
@@ -1155,6 +1238,12 @@ function preferences() {
     `
     ${toggle('sound', t('Sound effects', 'Ηχητικά εφέ'), sound)}
     ${'vibrate' in navigator ? toggle('buzz', t('Vibration', 'Δόνηση'), buzz) : ''}
+    ${canNotify() ? toggle('turn-alerts', t('Turn notifications', 'Ειδοποιήσεις σειράς'), systemAlerts) : ''}
+    <p class="tiny">${!canNotify() ? t('Turn alerts appear in the game on this device.', 'Σε αυτή τη συσκευή η ειδοποίηση σειράς εμφανίζεται μέσα στο παιχνίδι.')
+      : Notification.permission === 'denied' ? t('To get system alerts, allow notifications in your browser settings.', 'Για ειδοποιήσεις συστήματος, δώσε άδεια από τις ρυθμίσεις του browser.')
+      : t('Get notified when it’s your turn online. Keep the game tab open and connected.', 'Λάβε ειδοποίηση όταν έρθει η σειρά σου online. Κράτησε ανοιχτή και συνδεδεμένη την καρτέλα του παιχνιδιού.')}</p>
+    ${btn('collection',icon('medal') + collectionTitle(),'big navy')}
+    ${btn('install', icon('install') + installTitle(), 'big navy')}
     ${btn('language', icon('globe') + t('Ελληνικά', 'English'), 'big navy')}`,
     'preferences',
   )
@@ -1176,7 +1265,7 @@ function rules() {
   const settings = edit ? { ...view.settings, ...view.manual } : view.settings
   modal(
     settingsTitle(),
-    `<form id="rules"><div class="rule-body">${settingsForm(settings, t, !!local, !edit, solo())}</div>
+    `<form id="rules">${settingsForm(settings, t, !!local, !edit, solo())}
     ${
       edit
         ? `<button type="submit" class="big gold">${icon('check')}${t('Save settings', 'Αποθήκευση')}</button>`
@@ -1184,7 +1273,7 @@ function rules() {
     }</form>`,
     'rules',
   )
-  if (edit) bindSettings($('#rules'))
+  bindSettings($('#rules'), t)
 }
 function confirmAction(act, message, val = '') {
   modal(
@@ -1287,12 +1376,19 @@ document.addEventListener('click', async (e) => {
     case 'help':
       help()
       break
-    case 'example': {
-      const n = [...value].filter((c, i) => c === '5832'[i]).length
-      $('#example').textContent = `${value} → ${n}/4`
-      if (n === 4) feedback(true)
+    case 'practice':
+      help(true)
       break
-    }
+    case 'turn-alerts':
+      await toggleAlerts()
+      break
+    case 'collection':
+      showCollection()
+      break
+    case 'install':
+      modal(installTitle(), '<div id="install"></div>')
+      openInstall($('#install'),t)
+      break
     case 'close':
       dismiss()
       break
@@ -1519,6 +1615,9 @@ document.addEventListener('click', async (e) => {
     case 'end':
       dismiss()
       send({ type: 'end' })
+      break
+    case 'rematch':
+      send({type: 'rematch', game: view.game})
       break
     case 'again':
     case 'pause':

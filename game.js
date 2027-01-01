@@ -138,6 +138,7 @@ export class Game {
 
   resetGame() {
     this.phase = 'lobby'
+    this.rematch = false
     this.countingDown = false
     this.secret = null
     this.choices = ''
@@ -265,6 +266,7 @@ export class Game {
         }
         if (s.streaks !== !!this.settings.streaks) for (const m of this.members) m.streak = 0
         const previous = this.settings
+        this.rematch = false
         this.settings = s
         this.manual = s.surprise ? { length: s.length, difficulty: s.difficulty, pool: s.pool } : null
         if (s.surprise) {
@@ -289,6 +291,7 @@ export class Game {
         check(admin && lobby && !this.inTournament, 'forbidden')
         check(this.members.some(m => m.id === action.id && m.online), 'notFound')
         this.chosen = action.id
+        this.rematch = false
         this.settings.auto = false
         break
       case 'cancelTournament':
@@ -307,6 +310,7 @@ export class Game {
           this.secret = normalize(action.secret)
         }
         this.choices = gameChoices(this.settings, this.secret)
+        this.rematch = false
         if (this.settings.tournament && !this.inTournament) {
           const ids = this.members.map(p => p.id)
           const offset = ids.indexOf(this.dealer)
@@ -347,8 +351,15 @@ export class Game {
         check(admin && ['playing', 'paused'].includes(this.phase), 'forbidden')
         this.finish(now)
         break
+      case 'rematch':
       case 'again':
         check(admin && this.phase === 'ended', 'forbidden')
+        // Rematches must follow the configured rotation. The scheduled
+        // tournament games can only advance with "again".
+        if (action.type === 'rematch') {
+          check(!this.inTournament && action.game === this.game, 'forbidden')
+          check(this.members.filter(p => p.online).length >= (this.settings.auto ? 1 : 2), 'notEnough')
+        }
         if (this.inTournament) {
           const tour = this.tournament
           if (!tour.replay) tour.index++
@@ -363,6 +374,10 @@ export class Game {
         if (this.champions.length) for (const m of this.members) m.wins = 0
         this.game++
         this.resetGame()
+        if (action.type === 'rematch') {
+          if (this.settings.auto) return this.act(id, {type: 'start'})
+          this.rematch = true
+        }
         break
       default:
         throw new Error('invalid')
@@ -645,6 +660,7 @@ export class Game {
     })
     return {
       me: id, host: this.host, dealer: this.dealer, phase: this.phase,
+      rematch: !!this.rematch && id === this.dealer,
       tournament: this.tournament ? structuredClone(this.tournament) : null,
       dealerWin: !!this.dealerWin, awards: ended ? structuredClone(this.awards || []) : [],
       manual: this.manual ? { ...this.manual } : null,

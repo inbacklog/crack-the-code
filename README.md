@@ -6,6 +6,8 @@ One player sets a secret. Everyone else races to find its order. On **Easy**, th
 
 ## Start a game
 
+Open **How to play** for illustrated examples, or try **Practice game** on the home screen. Arrange three animals, submit the guess and use the exact-position count to find the right order. The tutorial is local, works offline after the first load and awards no points.
+
 For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
 
 1. Create a room with a nickname and choose one of 20 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
@@ -26,6 +28,18 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 Στις **Ρυθμίσεις παιχνιδιού** επίλεξε **Παρέα**, **Σπριντ** ή **Τουρνουά** και πάτα **Αποθήκευση**. Στο τουρνουά κάθε παίκτης γίνεται dealer μία φορά. Για να μπορεί να πάρει πόντο και ο dealer αν κανείς δεν βρει τη λύση, άνοιξε την **Πρόκληση για τον dealer** και διάλεξε χρόνο ή όριο προσπαθειών. Προαιρετικά ενεργοποίησε γύρους έκπληξη, επιτεύγματα και σερί νικών.
 
 Κατά την παρτίδα, πάτα **Σημειώσεις μου** και διάλεξε θέση για να σημειώσεις πιθανούς χαρακτήρες. Στο τέλος πάτα **Κοινοποίηση αποτελεσμάτων** για προεπισκόπηση, αποθήκευση ή αποστολή της εικόνας μέσω της συσκευής σου.
+
+Στην αρχική οθόνη πάτα **Πώς παίζεται** για τον οδηγό, **Εξάσκηση** για μια δοκιμαστική παρτίδα με ζωάκια ή **Επιτεύγματα** για τη συλλογή τίτλων. Στις **Ρυθμίσεις παιχνιδιού** πάτα το **?** δίπλα σε κάθε επιλογή για επεξήγηση. Η **Αποθήκευση αγαπημένων** κρατά τους κανόνες στη συσκευή. Για να τους χρησιμοποιήσεις ξανά, πάτα **Φόρτωση** και μετά **Αποθήκευση**.
+
+Η **Ρεβάνς** διατηρεί τους κανόνες και τους πόντους στο ίδιο δωμάτιο. Με αυτόματο dealer ξεκινά αμέσως νέα παρτίδα. Με άνθρωπο ανοίγει η οθόνη κωδικού στον dealer που έχει σειρά. Από τις **Προτιμήσεις** επάνω δεξιά μπορείς να ενεργοποιήσεις τις ειδοποιήσεις σειράς ή να προσθέσεις το παιχνίδι στην αρχική οθόνη.
+
+## Personal preferences
+
+- Each **?** in Game settings explains one rule, even when you can only view the rules. **Save favorite** keeps one local preset per play type (online, Solo and Pass & Play). It stores rule values, including a custom alphabet if selected. **Load** fills the form for review. **Save settings** applies it. A new game keeps Easy as the default until you choose otherwise.
+- **Rematch** keeps the room, scores and rules. Automatic dealers start a new puzzle immediately. Human dealers get the code editor according to the chosen rotation. Surprise draws new options. During a tournament, complete the schedule with **Next game**. Use **Back to lobby** or **Change settings** to adjust the rules between games.
+- Turn on **Achievements** in the game rules to earn badges. The home screen collection shows the four goals and keeps unlocked online and Solo titles locally in the same browser. Pass & Play displays each participant’s titles for the current session. Clearing browser data removes saved favorites and device badges.
+- In online **Turns** games, a banner and tab title announce your turn. **Preferences → Turn notifications** optionally enables system alerts on compatible devices when your game tab is hidden and still connected. The game uses no external push service. A closed or suspended tab cannot deliver these alerts.
+- **Preferences → Add to home screen** offers installation when supported or shows steps for the current device. The manifest uses relative URLs so the home screen icon opens the game, without a room invitation. Online rooms still require a network connection.
 
 ## Optional ways to play
 
@@ -127,6 +141,8 @@ The restart test uses real Deno processes with a local Redis protocol fixture. T
 For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `EXTENDED=1` for a full disconnect and recovery, a fourth tablet profile and three more games covering all difficulty levels. Set `BASE_URL` to test a hosted copy.
 
 Run `node tests/offline.mjs` to check Solo, Greek mobile Pass & Play, private notes and local image export after an offline refresh. Run `node tests/party.mjs` for the tournament and optional rules, and `node tests/pictures.mjs` for a bilingual room using color and animal codes. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. This last test requires a server URL instead of a static Pages URL.
+
+Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, achievement collection, favorite rules, help buttons, turn alerts and rematches. Browser installation and notification permission are simulated so the test cannot install software or request real OS permissions.
 
 ## Credits
 

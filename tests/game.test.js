@@ -727,6 +727,65 @@ test('a solo player can solve pictures, replay, and never receives the answer in
   }
 })
 
+test('a rematch keeps rules and points and only invites the rotated dealer to enter a fresh secret', () => {
+  const g = go({rotation:'next', target:3, attempts:4, achievements:true})
+  const settings = {...g.settings}
+  guess(g,'B','5832')
+  rejects(() => g.act('B',{type:'rematch',game:1}), 'forbidden')
+  rejects(() => g.act('D',{type:'rematch',game:0}), 'forbidden')
+  g.act('D',{type:'rematch',game:1})
+  assert.equal(g.dealer,'A')
+  assert.equal(g.game,2)
+  assert.equal(g.phase,'lobby')
+  assert.deepEqual(g.settings,settings)
+  assert.equal(row(g,'B').wins,1)
+  assert.equal(row(g,'B').points,1)
+  assert.equal(row(g,'B').attempts,0)
+  for (const id of ['A','B','D']) {
+    assert.equal(g.view(id).secret,null)
+    assert.equal(g.view(id).rematch,id==='A')
+  }
+  rejects(() => g.act('D',{type:'start',secret:'9876'}),'forbidden')
+  g.act('A',{type:'start',secret:'9876'})
+  assert.equal(g.view('A').rematch,false)
+  assert.equal(g.view('B').secret,null)
+  assert.equal(g.view('A').secret,'9876')
+})
+
+test('a computer rematch starts immediately and uses the regular countdown and permissions', t => {
+  const advance = fakeClock(t)
+  const g = create({auto:true, pool:'animals',length:3,achievements:true},['D','A'],{countdownMs:3000})
+  g.act('D',{type:'start'})
+  advance(3000)
+  guess(g,'A',g.secret)
+  const badges = row(g,'A').badges
+  g.act('D',{type:'rematch',game:1})
+  assert.equal(g.phase,'playing')
+  assert.equal(g.game,2)
+  assert.equal(g.view('A').countingDown,true)
+  assert.equal(g.view('A').choices,'')
+  assert.equal(row(g,'A').points,1)
+  assert.equal(row(g,'A').wins,0)
+  assert.deepEqual(row(g,'A').badges,badges)
+  rejects(() => guess(g,'A',g.secret),'notPlaying')
+  advance(3000)
+  guess(g,'D',g.secret)
+  assert.deepEqual(g.winners,['D'])
+})
+
+test('a rematch cannot bypass a tournament schedule or discard a result with an empty room', () => {
+  const tour = go({tournament:true})
+  guess(tour,'A','5832')
+  rejects(() => tour.act('D',{type:'rematch',game:1}),'forbidden')
+  assert.equal(tour.tournament.index,1)
+  const g = go({},['D','A'])
+  guess(g,'A','5832')
+  g.disconnect('A')
+  rejects(() => g.act('D',{type:'rematch',game:1}),'notEnough')
+  assert.equal(g.phase,'ended')
+  assert.equal(g.game,1)
+})
+
 test('party rules are opt-in and incompatible settings fail before play', () => {
   const g = create()
   for (const key of ['surprise', 'streaks', 'achievements', 'tournament', 'dealerChallenge']) {

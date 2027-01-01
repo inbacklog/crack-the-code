@@ -1,0 +1,201 @@
+import { icon } from '../icons.js'
+import { animalArt, animalNames } from './animals.js'
+import { picture } from './pictures.js'
+
+const trio = [0, 1, 5]
+const match = (keys, answer) => keys.filter((key, index) => key === answer[index]).length
+const animal = (key, t) => `<span role="img" aria-label="${t(...animalNames[key])}">${animalArt(key)}</span>`
+const strip = (keys, t) => `<span class="guide-trio">${keys.map(key => animal(key, t)).join('')}</span>`
+
+function sections(t) {
+  const section = (iconName, heading, ...paragraphs) =>
+    `<details><summary>${icon(iconName)}<span>${heading}</span>${icon('right', 17)}</summary>${
+      paragraphs.map(text => `<p>${text}</p>`).join('')
+    }</details>`
+  return [
+    section('users', t('Invite your friends', 'Παίξε με την παρέα σου'),
+      t('Choose a nickname and avatar, then tap <b>Create room</b>. Use <b>Copy link</b> to send the invitation or show the QR code. Friends can also enter the six-character room code under <b>Join room</b>.',
+        'Διάλεξε ψευδώνυμο και avatar και πάτα <b>Νέο δωμάτιο</b>. Με την <b>Αντιγραφή link</b> στείλε την πρόσκληση ή δείξε το QR. Οι φίλοι σου μπορούν επίσης να πατήσουν <b>Μπες σε δωμάτιο</b> και να βάλουν τον κωδικό των έξι χαρακτήρων.'),
+      t('Choose <b>Game settings</b> and save. The dealer taps <b>Set code & start</b>, enters a secret or picks a random one, then taps <b>Start game</b>. With a computer dealer the host starts and everyone guesses.',
+        'Πήγαινε στις <b>Ρυθμίσεις παιχνιδιού</b> και πάτα <b>Αποθήκευση</b>. Ο dealer πατάει <b>Βάλε κωδικό και ξεκίνα</b>, βάζει δικό του ή τυχαίο κωδικό και πατάει <b>Έναρξη παρτίδας</b>. Με αυτόματο dealer ξεκινά ο οικοδεσπότης και μαντεύουν όλοι.'),
+      t('Ready tells the host you’re set. The host can lock entry or remove a player. If you lose your connection, stay in the same tab to reconnect.',
+        'Το «Είμαι έτοιμος» ενημερώνει τον οικοδεσπότη. Εκείνος μπορεί να κλειδώσει την είσοδο ή να αφαιρέσει παίκτη. Αν χαθεί η σύνδεση, μείνε στην ίδια καρτέλα για να ξαναμπείς.')),
+    section('phone', t('Solo and Pass & Play', 'Σόλο και στην ίδια συσκευή'),
+      t('<b>Solo</b> lets you choose a set and solve the computer’s secret. No invitation or name is needed.',
+        'Στο <b>Σόλο</b> διάλεξε κατηγορία και βρες τον κωδικό του υπολογιστή. Παίζεις χωρίς πρόσκληση και χωρίς όνομα.'),
+      t('In <b>Pass & Play</b> add everyone, including the dealer. After guessing, hide your screen before handing over the device. Both options work offline after the first load. Refreshing ends the session.',
+        'Για παιχνίδι <b>Στην ίδια συσκευή</b> πρόσθεσε όλους μαζί με τον dealer. Μετά την προσπάθειά σου κρύψε την οθόνη και δώσε τη συσκευή στον επόμενο. Και οι δύο επιλογές λειτουργούν offline μετά την πρώτη φόρτωση. Η ανανέωση τερματίζει την παρτίδα.')),
+    section('lock', t('Codes and difficulty', 'Κωδικοί και δυσκολία'),
+      t('Choose 2–10 digits, English or Greek letters, letters and digits, colors, animals or your own set. Each picture counts as one symbol. Each color also has a different shape.',
+        'Διάλεξε 2–10 αριθμούς, ελληνικά ή αγγλικά γράμματα, γράμματα με αριθμούς, χρώματα, ζωάκια ή δικά σου σύμβολα. Κάθε εικόνα πιάνει μία θέση. Κάθε χρώμα έχει και δικό του σχήμα.'),
+      `<div class="guide-colors" aria-label="${t('Color examples', 'Παραδείγματα χρωμάτων')}" role="img">${
+        [...'ABCDFG'].map(key => picture('colors', key)).join('')
+      }</div>`,
+      t('On <b>Easy</b> the keys show each symbol in the code once. For 5115 you see just 1 and 5. <b>Medium</b> adds up to two extra keys, <b>Hard</b> up to five. <b>Expert</b> gives you the whole set.',
+        'Στην <b>Εύκολη</b> δυσκολία βλέπεις κάθε σύμβολο του κωδικού μία φορά. Για το 5115 βλέπεις μόνο 1 και 5. Η <b>Μέτρια</b> προσθέτει έως δύο επιπλέον πλήκτρα, η <b>Δύσκολη</b> έως πέντε. <b>Για ειδικούς</b> εμφανίζονται όλα.'),
+      t('Turn off repeated characters to use each symbol at most once in a code. A separate setting controls whether you can resubmit the same guess.',
+        'Κλείσε την επανάληψη χαρακτήρων για να χρησιμοποιείς κάθε σύμβολο μόνο μία φορά. Άλλη ρύθμιση ορίζει αν επιτρέπεται να υποβάλεις ξανά την ίδια προσπάθεια.')),
+    section('notes', t('Make better guesses', 'Δοκίμασε με στρατηγική'),
+      t('Fill the boxes and submit. Tap <b>Last guess</b> to bring it back, then tap two filled boxes to swap them. Compare the score before and after the swap.',
+        'Γέμισε τα κουτάκια και πάτα <b>Υποβολή</b>. Με την <b>Προηγούμενη</b> επαναφέρεις την προσπάθειά σου. Πάτα δύο γεμάτα κουτάκια για να αλλάξουν θέση και σύγκρινε το νέο σκορ με το προηγούμενο.'),
+      t('For example, 5832 scores <b>2/4</b> against 5823. The game tells you only the total. If a guess scores zero, every symbol needs a different position.',
+        'Για παράδειγμα, αν ο κωδικός είναι 5823, το 5832 δίνει <b>2/4</b>. Μαθαίνεις μόνο το σύνολο. Με μηδενικό σκορ κανένα σύμβολο δεν είναι στη σωστή θέση.'),
+      t('In <b>My notes</b>, choose a position and mark possible symbols. Tap again to unmark. Your notes stay in this tab until you refresh, leave or start another game.',
+        'Στις <b>Σημειώσεις μου</b> διάλεξε θέση και σημείωσε πιθανά σύμβολα. Πάτα ξανά για να τα αφαιρέσεις. Οι σημειώσεις μένουν μόνο στην καρτέλα σου μέχρι την ανανέωση, την έξοδο ή την επόμενη παρτίδα.')),
+    section('clock', t('Modes and timers', 'Τρόποι παιχνιδιού και χρόνος'),
+      t('<b>Free-for-all</b> opens everyone’s keyboard after 3–2–1 online. The first correct guess to reach the server wins.',
+        'Στο <b>Ελεύθερο</b> ανοίγουν όλα τα πληκτρολόγια μετά το 3–2–1 online. Κερδίζει η πρώτη σωστή προσπάθεια που φτάνει στον διακομιστή.'),
+      t('<b>Rounds</b> gives each player one guess. Scores appear together when everyone online has played or time expires. All correct players win.',
+        '<b>Με γύρους</b> παίζετε από μία φορά. Τα σκορ εμφανίζονται μαζί όταν παίξουν όλοι οι συνδεδεμένοι παίκτες ή λήξει ο χρόνος. Κερδίζουν όσοι το βρήκαν.'),
+      t('<b>Turns</b> lets one person guess at a time. Watch for your turn. In <b>Survival</b> a miss on your last try knocks you out. The default is six tries.',
+        '<b>Με σειρά</b> παίζει ένας κάθε φορά. Πρόσεχε πότε έρχεται η σειρά σου. Στην <b>Επιβίωση</b> αποκλείεσαι αν αστοχήσεις στην τελευταία προσπάθεια. Ξεκινάς με έξι αν δεν οριστεί άλλο όριο.'),
+      t('Set a limit on guesses, the whole game, a round or a turn. You can also set a wait between guesses. Times are in seconds. Zero removes a limit except for the Survival default.',
+        'Μπορείς να περιορίσεις τις προσπάθειες, τον χρόνο παρτίδας, γύρου ή σειράς και να βάλεις αναμονή ανάμεσα στις προσπάθειες. Οι χρόνοι είναι σε δευτερόλεπτα. Το μηδέν καταργεί το όριο, με εξαίρεση τις προσπάθειες στην Επιβίωση.')),
+    section('cup', t('Points and tournaments', 'Πόντοι και τουρνουά'),
+      t('Each win earns one point. Reach the win target to take the series. Room points carry over. The next dealer can be the same person, the next player, the winner or a random player.',
+        'Κάθε νίκη δίνει έναν πόντο. Φτάσε τον στόχο νικών για να πάρεις τη σειρά. Οι πόντοι δωματίου παραμένουν. Επόμενος dealer μπορεί να είναι ο ίδιος, ο επόμενος, ο νικητής ή ένας τυχαίος παίκτης.'),
+      t('In a <b>Tournament</b> everyone deals once. The roster and rules lock at the start. Everyone must reconnect before the next game. Leaving permanently cancels the tournament. The highest positive score wins, including ties.',
+        'Στο <b>Τουρνουά</b> όλοι γίνονται dealer μία φορά. Παίκτες και κανόνες κλειδώνουν στην αρχή. Όλοι πρέπει να είναι συνδεδεμένοι για την επόμενη παρτίδα. Η οριστική αποχώρηση ακυρώνει το τουρνουά. Κερδίζει όποιος έχει τους περισσότερους πόντους, τουλάχιστον έναν. Επιτρέπονται ισοπαλίες.'),
+      t('<b>Dealer Challenge</b> gives the dealer a point if nobody solves it before time or guesses run out. Ending manually gives the dealer no point.',
+        'Στην <b>Πρόκληση για τον dealer</b> ο dealer παίρνει πόντο αν κανείς δεν το βρει πριν λήξει ο χρόνος ή τελειώσουν οι προσπάθειες. Η χειροκίνητη λήξη δεν του δίνει πόντο.')),
+    section('dice', t('Quick settings and rewards', 'Γρήγορες ρυθμίσεις και επιτεύγματα'),
+      t('Try <b>Easy party</b> for four digits, <b>Speed race</b> for a 60-second sprint or <b>Tournament</b> to rotate the dealer. Save favorite settings on this device to use them again.',
+        'Δοκίμασε <b>Παρέα</b> για τέσσερα ψηφία, <b>Σπριντ</b> για 60 δευτερόλεπτα ή <b>Τουρνουά</b> για εναλλαγή dealer. Αποθήκευσε τις αγαπημένες σου ρυθμίσεις στη συσκευή για την επόμενη φορά.'),
+      t('<b>Surprise round</b> draws a category, difficulty and length of 3–6 symbols. With streaks on, two consecutive wins light up a flame. Ordinary dealer turns are skipped.',
+        'Ο <b>Γύρος έκπληξη</b> επιλέγει τυχαία κατηγορία, δυσκολία και μήκος 3–6 συμβόλων. Με ενεργό το σερί, δύο συνεχόμενες νίκες ανάβουν φλόγα. Οι απλές παρτίδες ως dealer παραλείπονται.'),
+      t('Turn on achievements to earn titles for solving on the first try, in under ten seconds, on your last allowed try or by winning a Dealer Challenge.',
+        'Άνοιξε τα επιτεύγματα για να κερδίσεις τίτλους με λύση στην πρώτη προσπάθεια, σε λιγότερο από δέκα δευτερόλεπτα, στην τελευταία διαθέσιμη προσπάθεια ή με νίκη στην πρόκληση ως dealer.')),
+    section('sliders', t('Preferences and alerts', 'Προτιμήσεις και ειδοποιήσεις'),
+      t('Tap the sliders at the top to find <b>Preferences</b>. Choose sound, vibration or turn notifications where supported. In an online game, keep the tab open to get an alert when your turn starts.',
+        'Πάτα το εικονίδιο με τους διακόπτες στο επάνω μέρος για τις <b>Προτιμήσεις</b>. Διάλεξε ήχο, δόνηση ή ειδοποιήσεις σειράς όπου υποστηρίζονται. Στο online παιχνίδι άφησε την καρτέλα ανοιχτή για να ειδοποιηθείς όταν έρθει η σειρά σου.'),
+      t('For quicker access, choose <b>Add to home screen</b> and follow the steps for your device. In game settings tap the question mark next to any rule to see what it changes.',
+        'Για γρήγορη πρόσβαση διάλεξε <b>Προσθήκη στην αρχική οθόνη</b> και ακολούθησε τα βήματα για τη συσκευή σου. Στις ρυθμίσεις παιχνιδιού πάτα το ερωτηματικό δίπλα σε έναν κανόνα για να δεις τι αλλάζει.')),
+    section('eye', t('Privacy and results', 'Ιδιωτικότητα και αποτελέσματα'),
+      t('<b>Scores only</b> shows scores and attempt counts to others. <b>Public</b> also shows guesses. <b>Private</b> hides both until the end. The human dealer sees all guesses. The host can allow spectators and late arrivals.',
+        'Στο <b>Μόνο σκορ</b> οι άλλοι βλέπουν βαθμούς και πλήθος προσπαθειών. Στο <b>Δημόσια</b> βλέπουν και τους συνδυασμούς. Στο <b>Ιδιωτικά</b> τα αποτελέσματα κρύβονται μέχρι τη λήξη. Ο dealer βλέπει όλες τις προσπάθειες. Ο οικοδεσπότης μπορεί να επιτρέπει θεατές και είσοδο κατά την παρτίδα.'),
+      t('Send a quick emoji during online play. At the end everyone sees the code and rankings. Sharing every guess at the end is optional.',
+        'Στείλε emoji όσο παίζετε online. Στο τέλος όλοι βλέπουν τον κωδικό και την κατάταξη. Η εμφάνιση όλων των προσπαθειών στη λήξη είναι προαιρετική.'),
+      t('Use <b>Share results</b> to preview and save an image with nicknames and standings. It excludes the room link, secret, guesses and notes. Choose <b>Rematch</b> to keep the rules and play a fresh code.',
+        'Η <b>Κοινοποίηση αποτελεσμάτων</b> φτιάχνει εικόνα με ψευδώνυμα και κατάταξη. Το link, ο κωδικός, οι προσπάθειες και οι σημειώσεις μένουν εκτός εικόνας. Με τη <b>Ρεβάνς</b> παίζετε με τους ίδιους κανόνες και νέο κωδικό.')),
+  ].join('')
+}
+
+export function openGuide(container, t, practice = false) {
+  function show(markup) {
+    container.innerHTML = markup
+    const dialog = container.closest('dialog')
+    if (dialog) dialog.scrollTop = 0
+    container.querySelector('[tabindex="-1"]')?.focus({preventScroll: true})
+  }
+  const action = key => container.querySelector(`[data-guide="${key}"]`)
+
+  function overview() {
+    show(`<p tabindex="-1">${t(
+      'Find the secret order. Your score counts only the symbols in the right place. Which ones? That’s for you to work out!',
+      'Βρες τη μυστική σειρά. Το σκορ δείχνει πόσα σύμβολα είναι στη σωστή θέση. Ποια είναι; Αυτό θα το ανακαλύψεις εσύ!',
+    )}</p>
+    <div class="guide-example">
+      <div><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${strip(trio, t)}</div>
+      <div><small>${t('Your guess', 'Προσπάθεια')}</small>${strip([0,5,1], t)}</div>
+      <b>1/3</b>
+    </div>
+    <button type="button" class="big gold" data-guide="practice">${icon('play')}${t('Play a practice round', 'Δοκιμαστική παρτίδα')}</button>
+    <div class="guide-topics">${sections(t)}</div>
+    <button type="button" class="big navy" data-act="close">${t('Got it', 'Το έπιασα')}</button>`)
+    action('practice').onclick = () => lesson([5,0,1])
+  }
+
+  function lesson(secret) {
+    let draft = []
+    const attempts = []
+    const instruction = t('Use all three animals once. Tap them in the order you want to try.',
+      'Βάλε και τα τρία ζωάκια από μία φορά. Πάτα τα με τη σειρά που θέλεις να δοκιμάσεις.')
+    show(`<button type="button" class="plain" data-guide="back">${icon('back', 18)}${t('Instructions', 'Οδηγίες')}</button>
+      <section class="guide-game">
+        <h3 tabindex="-1">${t('Guess the animal code', 'Βρες τον κωδικό με τα ζωάκια')}</h3>
+        <p>${instruction}</p>
+        <div class="guide-draft"></div>
+        <div class="guide-keys">${trio.map(key =>
+          `<button type="button" data-guide="key" data-animal="${key}">${animalArt(key)}<span>${t(...animalNames[key])}</span></button>`
+        ).join('')}</div>
+        <div class="guide-submit">
+          <button type="button" class="mini" data-guide="undo" aria-label="${t('Undo last animal', 'Σβήσε το τελευταίο ζωάκι')}">${icon('clear', 24)}</button>
+          <button type="button" class="big gold" data-guide="submit">${icon('check')}${t('Submit guess', 'Υποβολή')}</button>
+        </div>
+      </section>
+      <p class="guide-tip" role="status"></p>
+      <div class="guide-history"></div>
+      <p class="guide-foot">${t('Practice is just for you. It gives no points and doesn’t pause a live game.',
+        'Η δοκιμή είναι μόνο για σένα. Δεν δίνει πόντους και δεν διακόπτει την κανονική παρτίδα.')}</p>`)
+    action('back').onclick = overview
+    const keys = [...container.querySelectorAll('[data-animal]')]
+    const submit = action('submit')
+    const undo = action('undo')
+    const tip = container.querySelector('.guide-tip')
+    const history = container.querySelector('.guide-history')
+    const draftBox = container.querySelector('.guide-draft')
+
+    function update() {
+      draftBox.innerHTML = trio.map((_, i) => draft[i] == null ?
+        `<span class="guide-empty" aria-label="${t('Empty position', 'Κενή θέση')} ${i + 1}">${i + 1}</span>` : animal(draft[i], t)
+      ).join('')
+      keys.forEach((button, i) => button.disabled = draft.includes(trio[i]))
+      undo.disabled = !draft.length
+      submit.disabled = draft.length !== 3
+    }
+    keys.forEach((button, i) => button.onclick = () => {
+      draft.push(trio[i])
+      update()
+      if (draft.length === 3) {
+        tip.textContent = t('Ready? Submit your guess to see the score.', 'Έτοιμος; Πάτα Υποβολή για να δεις το σκορ.')
+        submit.focus({preventScroll:true})
+      } else keys.find(b => !b.disabled).focus({preventScroll:true})
+    })
+    undo.onclick = () => {
+      const key = draft.pop()
+      tip.textContent = ''
+      update()
+      keys[trio.indexOf(key)].focus({preventScroll:true})
+    }
+    submit.onclick = () => {
+      const score = match(draft, secret)
+      if (attempts.includes(draft.join(''))) {
+        tip.textContent = t('Already tried! Undo the last two animals to swap their order.',
+          'Το δοκίμασες ήδη! Σβήσε τα δύο τελευταία ζωάκια για να αλλάξεις τη σειρά τους.')
+        undo.focus({preventScroll:true})
+        return
+      }
+      attempts.push(draft.join(''))
+      history.insertAdjacentHTML('afterbegin', `<div><small>#${attempts.length}</small>${strip(draft,t)}<b>${score}/3</b></div>`)
+      if (score === 3) {
+        container.querySelector('.guide-game').innerHTML = `<div class="guide-success" tabindex="-1">
+          ${icon('cup', 38)}<h3>${t('Code cracked!', 'Το βρήκες!')} 3/3</h3>${strip(draft,t)}
+          <p>${t('All three animals are in the right place. You’re ready for a real game!',
+            'Και τα τρία ζωάκια είναι στη σωστή θέση. Ώρα για κανονική παρτίδα!')}</p>
+          <button type="button" class="big gold" data-guide="replay">${t('Practice again', 'Νέα δοκιμή')}</button>
+          <button type="button" class="big navy" data-act="close">${t('Done', 'Τέλος')}</button>
+        </div>`
+        tip.textContent = ''
+        container.querySelector('.guide-success').focus()
+        action('replay').onclick = () => {
+          const next = [...secret]
+          const a = Math.floor(Math.random()*3), b = (a + 1) % 3
+          ;[next[a],next[b]] = [next[b],next[a]]
+          lesson(next)
+        }
+        return
+      }
+      tip.textContent = score === 0 ?
+        t('0/3 · Every animal must move. Try moving the first one to the end.',
+          '0/3 · Όλα χρειάζονται άλλη θέση. Δοκίμασε να βάλεις το πρώτο στο τέλος.') :
+        t('1/3 · One animal is in place. Keep one still and swap the other two.',
+          '1/3 · Ένα ζωάκι είναι στη σωστή θέση. Κράτησε ένα σταθερό και αντάλλαξε τα άλλα δύο.')
+      draft = []
+      update()
+      keys[0].focus({preventScroll:true})
+    }
+    update()
+  }
+  if (practice) lesson([5,0,1])
+  else overview()
+}

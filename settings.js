@@ -1,4 +1,4 @@
-import { defaults } from './game.js'
+import { defaults, Game } from './game.js'
 import { icon } from './icons.js'
 
 const names = {
@@ -28,6 +28,105 @@ const names = {
   private: ['Private', 'Ιδιωτικά']
 }
 
+const ruleHelp = {
+  pool: [
+    'Pick what goes in each slot. Colors have different shapes and animals use pictures. Choose Custom for your own symbols.',
+    'Διάλεξε τι θα μπαίνει σε κάθε θέση. Τα χρώματα έχουν διαφορετικά σχήματα και τα ζωάκια εικόνες. Με το «Δικά σου» ορίζεις εσύ τα σύμβολα.',
+  ],
+  length: [
+    'The secret and every guess fill the same 2–10 slots. Try three or four to start.',
+    'Ο κωδικός και κάθε προσπάθεια γεμίζουν τις ίδιες 2–10 θέσεις. Ξεκίνα με τρεις ή τέσσερις.',
+  ],
+  custom: [
+    'Enter the symbols everyone may use. Spaces and accents disappear. Without repeats you need at least one distinct symbol per slot.',
+    'Γράψε τα διαθέσιμα σύμβολα. Κενά και τόνοι αφαιρούνται. Χωρίς επαναλήψεις χρειάζεσαι τουλάχιστον ένα διαφορετικό σύμβολο για κάθε θέση.',
+  ],
+  repeats: [
+    'Allow the same symbol in several slots, even for the dealer. Switch this off to lock each key after one use.',
+    'Επίτρεψε το ίδιο σύμβολο σε πολλές θέσεις, ακόμη και για τον dealer. Αν το κλείσεις, κάθε πλήκτρο κλειδώνει μετά την πρώτη χρήση.',
+  ],
+  difficulty: [
+    'Easy shows the secret’s distinct symbols. Medium adds up to two extra keys and Hard up to five. Expert shows the full set.',
+    'Στην εύκολη βλέπεις μόνο τα σύμβολα του κωδικού. Η μέτρια προσθέτει έως δύο πλήκτρα, η δύσκολη έως πέντε. Οι ειδικοί παίζουν με όλα τα πλήκτρα.',
+  ],
+  mode: [
+    'Race, guess once per round, take turns, or try to survive on limited attempts. Only Rounds allows several winners together.',
+    'Παίξτε ελεύθερα, σε γύρους, με σειρά ή με περιορισμένες προσπάθειες στην Επιβίωση. Οι γύροι επιτρέπουν πολλούς νικητές μαζί.',
+  ],
+  target: [
+    'Choose one win for a single game or more for a series. Room points carry over when the series ends.',
+    'Διάλεξε μία νίκη για μία παρτίδα ή περισσότερες για σειρά. Οι συνολικοί πόντοι παραμένουν όταν τελειώσει η σειρά.',
+  ],
+  auto: [
+    'A player can enter or generate the secret and watch others guess. Pick Computer for everyone to compete.',
+    'Ένας παίκτης φτιάχνει ή κληρώνει τον κωδικό και παρακολουθεί τις προσπάθειες. Με υπολογιστή παίζουν όλοι.',
+  ],
+  rotation: [
+    'Keep the current dealer or pass the role to the next player, a winner or a randomly chosen player.',
+    'Κράτησε τον ίδιο dealer ή δώσε τη θέση στον επόμενο παίκτη, σε νικητή ή σε τυχαίο παίκτη.',
+  ],
+  visibility: [
+    'Public shows guesses. Scores only hides the symbols. Private also hides others’ scores and attempts during play. A human dealer sees all guesses.',
+    'Δημόσια φαίνονται οι συνδυασμοί. Με «Μόνο σκορ» κρύβονται. Ιδιωτικά κρύβονται και τα σκορ και οι προσπάθειες μέχρι τη λήξη. Ο dealer βλέπει όλες τις προσπάθειες.',
+  ],
+  revealHistory: [
+    'The winning code and rankings always appear at the end. Enable this to reveal everyone’s previous guesses too.',
+    'Στο τέλος εμφανίζονται ο κωδικός και η κατάταξη. Άνοιξε αυτή την επιλογή για να φανούν και όλες οι προηγούμενες προσπάθειες.',
+  ],
+  tournament: [
+    'Everyone deals once. The roster and rules lock at the first start. The top scorers share the title.',
+    'Όλοι γίνονται dealer από μία φορά. Οι παίκτες και οι κανόνες κλειδώνουν στην πρώτη έναρξη. Σε ισοβαθμία οι πρώτοι μοιράζονται τον τίτλο.',
+  ],
+  dealerChallenge: [
+    'Requires a human dealer and a game timer or guess limit. Ending the game manually never earns the dealer a point.',
+    'Χρειάζεται παίκτης ως dealer και όριο χρόνου ή προσπαθειών. Η χειροκίνητη λήξη δεν δίνει πόντο στον dealer.',
+  ],
+  surprise: [
+    'The dealer can still choose a secret using the random category and length. Turn this off to return to your original choices.',
+    'Η κατηγορία, το μήκος και η δυσκολία κληρώνονται σε κάθε παρτίδα. Κλείσε την έκπληξη για να επανέλθουν οι αρχικές επιλογές σου.',
+  ],
+  achievements: [
+    'Collect titles for a first-try win, a solve in under ten seconds, a last-attempt win or a successful defense as dealer.',
+    'Κέρδισε τίτλους με λύση στην πρώτη ή τελευταία προσπάθεια, σε λιγότερο από δέκα δευτερόλεπτα ή με νίκη ως dealer.',
+  ],
+  streaks: [
+    'Two consecutive wins light a flame beside your name. Losing breaks the streak. Your best run appears in the stats.',
+    'Δύο συνεχόμενες νίκες ανάβουν φλόγα δίπλα στο όνομά σου. Η ήττα σταματά το σερί. Το ρεκόρ φαίνεται στα στατιστικά.',
+  ],
+  attempts: [
+    'The last attempt can still win. Zero gives unlimited guesses, except in Survival where it gives six.',
+    'Μπορείς να κερδίσεις και στην τελευταία προσπάθεια. Με 0 παίζεις χωρίς όριο, εκτός από την Επιβίωση όπου έχεις έξι προσπάθειες.',
+  ],
+  cooldown: [
+    'Seconds each player must wait after submitting a guess. Set zero to play again immediately.',
+    'Πόσα δευτερόλεπτα περιμένει κάθε παίκτης μετά από υποβολή. Με 0 παίζει αμέσως ξανά.',
+  ],
+  gameTime: [
+    'Total seconds to solve the secret. Pausing freezes the timer. Zero removes the game timer.',
+    'Συνολικά δευτερόλεπτα για να βρεις τον κωδικό. Η παύση σταματά το χρονόμετρο. Με 0 δεν υπάρχει όριο χρόνου παρτίδας.',
+  ],
+  roundTime: [
+    'In Rounds the deadline reveals submitted scores. In Turns it passes play to the next player. Zero removes this deadline.',
+    'Στους γύρους η λήξη αποκαλύπτει τα σκορ. Στο παιχνίδι με σειρά παίζει ο επόμενος. Με 0 δεν υπάρχει χρονικό όριο γύρου.',
+  ],
+  duplicates: [
+    'Allow a player to submit a previous guess again in the same game. This concerns the entire code.',
+    'Επίτρεψε στον παίκτη να ξαναστείλει προηγούμενη προσπάθεια στην ίδια παρτίδα. Η επιλογή αφορά ολόκληρο τον συνδυασμό.',
+  ],
+  maxPlayers: [
+    'Reserve 2–32 seats, including the host and dealer. Spectators use separate seats.',
+    'Όρισε 2–32 θέσεις μαζί με τον οικοδεσπότη και τον dealer. Οι θεατές έχουν ξεχωριστές θέσεις.',
+  ],
+  spectators: [
+    'Guests can choose to watch without making guesses. Your score visibility rules apply to them too.',
+    'Οι επισκέπτες μπορούν να παρακολουθούν χωρίς να μαντεύουν. Ισχύουν και για εκείνους οι κανόνες ορατότητας.',
+  ],
+  lateJoin: [
+    'Allow new players into a running game if the room is unlocked. Existing players can reconnect either way.',
+    'Επίτρεψε νέους παίκτες ενώ παίζετε, εφόσον το δωμάτιο είναι ξεκλείδωτο. Οι ήδη συνδεδεμένοι μπορούν πάντα να επανασυνδεθούν.',
+  ],
+}
+
 export function label(value, t) {
   return Object.hasOwn(names, value) ? t(...names[value]) : String(value)
 }
@@ -38,20 +137,27 @@ function escapeAttribute(value) {
 
 export function settingsForm(settings, t, local = false, readOnly = false, solo = false) {
   const s = { ...defaults, ...settings }
+  const attributes = key => `id="rule-${key}" name="rule-${key}"${readOnly ? ' disabled' : ''}`
   const field = (key, title, input) =>
-    `<label class="rule-field rule-${key}"><span>${title}</span>${input}</label>`
+    `<div class="rule-field rule-${key}">
+      <div class="rule-label"><label for="rule-${key}">${title}</label>
+        <button type="button" class="rule-help" data-rule-help="${key}" aria-controls="rule-tip"
+          aria-expanded="false" aria-label="${t('Help for', 'Βοήθεια για')} ${title}">${icon('help', 17)}</button>
+      </div>
+      ${input}
+    </div>`
 
   const select = (key, title, options) => field(key, title,
-    `<select name="rule-${key}">${options.map(value =>
+    `<select ${attributes(key)}>${options.map(value =>
       `<option value="${value}"${s[key] === value ? ' selected' : ''}>${label(value, t)}</option>`
     ).join('')}</select>`)
 
   const number = (key, title, min, max) => field(key, title,
-    `<input type="number" inputmode="numeric" name="rule-${key}" required
+    `<input type="number" inputmode="numeric" ${attributes(key)} required
       min="${min}" max="${max}" value="${escapeAttribute(s[key])}">`)
 
   const toggle = (key, title) => field(key, title,
-    `<input name="rule-${key}" type="checkbox" role="switch"${s[key] ? ' checked' : ''}>`)
+    `<input ${attributes(key)} type="checkbox" role="switch"${s[key] ? ' checked' : ''}>`)
 
   const hint = (name, en, el) => `<small class="rule-hint hint-${name}">${t(en, el)}</small>`
   const advanced = readOnly || s.gameTime || s.roundTime || s.attempts || s.cooldown || !s.duplicates
@@ -59,7 +165,7 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
     `<button type="button" data-preset="${name}" aria-pressed="false" title="${description}">
       ${icon(image, 20)}${title}</button>`
 
-  return `<fieldset class="game-rules"${readOnly ? ' disabled' : ''}${local ? ' data-local' : ''}${solo ? ' data-solo' : ''}>
+  return `<div class="rule-body"><fieldset class="game-rules"${readOnly ? ' data-readonly' : ''}${local ? ' data-local' : ''}${solo ? ' data-solo' : ''}>
     ${readOnly ? '' : `<div class="rule-presets" role="group" aria-label="${t('Quick settings', 'Γρήγορες ρυθμίσεις')}">
       ${preset('party', 'users', t('Easy party', 'Παρέα'),
         t('Four digits, player dealer, no time limit.', 'Τέσσερα ψηφία, παίκτης ως dealer, χωρίς χρονικό όριο.'))}
@@ -69,11 +175,23 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
         t('Four digits, rounds, one game as dealer each.', 'Τέσσερα ψηφία, με γύρους, μία φορά ο καθένας ως dealer.'))}
       <small role="status"></small>
     </div>`}
+    ${readOnly ? '' : `<div class="favorite-rules">
+      <div class="favorite-buttons">
+        <button type="button" data-favorite="save">${t('☆ Save favorite', '☆ Αποθήκευση αγαπημένων')}</button>
+        <button type="button" data-favorite="load">${t('Load', 'Φόρτωση')}</button>
+        <button type="button" data-favorite="delete">${t('Delete', 'Διαγραφή')}</button>
+      </div>
+      <small role="status"></small>
+      <div class="favorite-confirm" hidden>
+        <button type="button" data-favorite="confirm">${t('Yes', 'Ναι')}</button>
+        <button type="button" data-favorite="cancel">${t('Cancel', 'Άκυρο')}</button>
+      </div>
+    </div>`}
     <div class="rule-grid">
       ${select('pool', t('Characters', 'Χαρακτήρες'), ['numbers', 'colors', 'animals', 'english', 'greek', 'mixed', 'custom'])}
       ${select('length', t('Code length', 'Μήκος κωδικού'), [2,3,4,5,6,7,8,9,10])}
       ${field('custom', t('Your alphabet · 2–64 distinct characters', 'Δώσε 2–64 διαφορετικούς χαρακτήρες'),
-        `<input name="rule-custom" type="text" maxlength="256" autocomplete="off" spellcheck="false"
+        `<input ${attributes('custom')} type="text" maxlength="256" autocomplete="off" spellcheck="false"
           value="${escapeAttribute(s.custom)}" placeholder="ABC123">`)}
       ${toggle('repeats', t('Allow repeated characters', 'Επανάληψη χαρακτήρων'))}
       ${hint('with-repeats', 'The same digit or letter can appear more than once, as in 5115.',
@@ -149,12 +267,164 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
         ${toggle('lateJoin', t('Allow joining during play', 'Είσοδος κατά την παρτίδα'))}
       </div>
     </details>`}
-  </fieldset>`
+  </fieldset></div>
+  <aside id="rule-tip" hidden>
+    <div role="status"></div>
+    <button type="button" aria-label="${t('Close help', 'Κλείσιμο βοήθειας')}">${icon('close',18)}</button>
+  </aside>`
 }
 
-export function bindSettings(form) {
+function bindFavorites(form, rules, t, apply, hideTip) {
+  const panel = form.querySelector('.favorite-rules')
+  const mode = rules.hasAttribute('data-solo') ? 'solo' : rules.hasAttribute('data-local') ? 'pass' : 'online'
+  const storageKey = 'crack.favorite.' + mode
+  const confirm = panel.querySelector('.favorite-confirm')
+  const status = panel.querySelector('[role=status]')
+  const buttons = panel.querySelector('.favorite-buttons')
+  const button = action => panel.querySelector(`[data-favorite="${action}"]`)
+  const notice = message => { status.textContent = message }
+  const empty = t('Save these rules on this device.', 'Κράτησε τις ρυθμίσεις σε αυτή τη συσκευή.')
+  const present = t('Favorite available on this device.', 'Υπάρχουν αγαπημένες ρυθμίσεις σε αυτή τη συσκευή.')
+  let pending
+
+  function unavailable() {
+    buttons.hidden = confirm.hidden = true
+    notice(t('Device storage unavailable. You can still play.',
+      'Η τοπική αποθήκευση δεν είναι διαθέσιμη. Μπορείς να παίξεις κανονικά.'))
+  }
+  function display(saved) {
+    button('delete').hidden = button('load').hidden = !saved
+    button('save').textContent = saved
+      ? t('★ Update', '★ Ενημέρωση')
+      : t('☆ Save favorite', '☆ Αποθήκευση αγαπημένων')
+    notice(saved ? present : empty)
+  }
+  function clearConfirmation() {
+    pending = null
+    confirm.hidden = true
+    buttons.hidden = false
+  }
+  function validate(values) {
+    // Whitelist only rules in this form, never a room view or nickname.
+    const snapshot = {}
+    for (const key of Object.keys(defaults)) {
+      if (form.elements.namedItem(`rule-${key}`)) snapshot[key] = values[key]
+    }
+    if (mode === 'solo') Object.assign(snapshot, {
+      mode:'free', auto:true, dealerChallenge:false, tournament:false, visibility:'private', revealHistory:false,
+    })
+    if (snapshot.pool !== 'custom') snapshot.custom = defaults.custom
+    // Reuse the game's exact limits, including normalized custom alphabets.
+    const check = new Game()
+    check.join('local','Player')
+    check.act('local', {type:'settings', settings:snapshot})
+    snapshot.custom = check.settings.custom
+    return snapshot
+  }
+
+  try {
+    display(localStorage.getItem(storageKey) !== null)
+  } catch {
+    return unavailable()
+  }
+
+  function cancelPending() {
+    if (pending) {
+      clearConfirmation()
+      notice(t('No changes to favorite.', 'Τα αγαπημένα έμειναν ίδια.'))
+    }
+  }
+  form.addEventListener('input', cancelPending)
+  rules.querySelector('.rule-presets').addEventListener('click', cancelPending)
+  panel.addEventListener('click', event => {
+    const action = event.target.closest('[data-favorite]')?.dataset.favorite
+    if (!action) return
+    hideTip(null)
+    let raw
+    try {
+      raw = localStorage.getItem(storageKey)
+    } catch {
+      return unavailable()
+    }
+    if (action === 'cancel') {
+      clearConfirmation()
+      return display(raw !== null)
+    }
+    if (action === 'load') {
+      try {
+        apply(validate(JSON.parse(raw)))
+        notice(t('Loaded. Review the rules and press Save settings to apply.',
+          'Φορτώθηκαν. Έλεγξε τους κανόνες και πάτα «Αποθήκευση» για εφαρμογή.'))
+      } catch {
+        notice(t('Favorite unavailable. Save a new one.', 'Αδυναμία φόρτωσης. Αποθήκευσε πάλι τις ρυθμίσεις.'))
+      }
+      return
+    }
+    if (action !== 'confirm' && raw !== null) {
+      pending = { action, raw }
+      notice(action === 'delete'
+        ? t('Delete your saved favorite?', 'Διαγραφή των αγαπημένων ρυθμίσεων;')
+        : t('Replace your saved favorite?', 'Αντικατάσταση των αγαπημένων ρυθμίσεων;'))
+      buttons.hidden = true
+      confirm.hidden = false
+      button('cancel').focus()
+      return
+    }
+    const task = pending?.action ?? action
+    const conflict = pending && pending.raw !== raw
+    clearConfirmation()
+    if (conflict) return display(raw !== null)
+    let values
+    if (task === 'save') {
+      if (!form.reportValidity()) return
+      try {
+        values = validate(readSettings(form))
+      } catch {
+        return notice(t('Check your alphabet, length and limits first.',
+          'Έλεγξε πρώτα τους χαρακτήρες, το μήκος και τα όρια.'))
+      }
+    }
+    try {
+      if (task === 'delete') {
+        localStorage.removeItem(storageKey)
+        display(false)
+        notice(t('Favorite deleted.', 'Τα αγαπημένα διαγράφηκαν.'))
+      } else if (task === 'save') {
+        localStorage.setItem(storageKey, JSON.stringify(values))
+        display(true)
+        notice(t('Favorite saved on this device.', 'Τα αγαπημένα αποθηκεύτηκαν στη συσκευή.'))
+      }
+    } catch {
+      unavailable()
+    }
+  })
+}
+
+export function bindSettings(form, t = en => en) {
   const rules = form.querySelector('.game-rules')
-  if (rules.disabled) return
+  const tip = form.querySelector('#rule-tip')
+  let activeHelp
+  function showHelp(button) {
+    activeHelp?.setAttribute('aria-expanded', 'false')
+    activeHelp = activeHelp === button ? null : button
+    tip.hidden = !activeHelp
+    if (!activeHelp) return
+    activeHelp.setAttribute('aria-expanded', 'true')
+    const heading = document.createElement('b')
+    heading.textContent = button.previousElementSibling.textContent
+    tip.querySelector('div').replaceChildren(heading, t(...ruleHelp[button.dataset.ruleHelp]))
+    tip.scrollTop = 0
+    activeHelp.scrollIntoView({block:'nearest'})
+  }
+  rules.addEventListener('click', event => {
+    const button = event.target.closest('[data-rule-help]')
+    if (button) showHelp(button)
+  })
+  tip.querySelector('button').onclick = () => {
+    activeHelp?.focus()
+    showHelp(null)
+  }
+  if (rules.hasAttribute('data-readonly')) return
 
   const field = key => form.elements.namedItem(`rule-${key}`)
   const tournament = field('tournament'), challenge = field('dealerChallenge')
@@ -195,6 +465,18 @@ export function bindSettings(form) {
     presets.querySelector('small').textContent = button?.title || ''
   }
 
+  function apply(values) {
+    for (const [key, value] of Object.entries(values)) {
+      const input = field(key)
+      if (input.type === 'checkbox') input.checked = value
+      else input.value = String(value)
+    }
+    addedTimer = false
+    limits.open = !!(values.gameTime || values.roundTime || values.attempts || values.cooldown || !values.duplicates)
+    pressed(null)
+    sync()
+  }
+  bindFavorites(form, rules, t, apply, showHelp)
   presets.addEventListener('click', event => {
     const button = event.target.closest('[data-preset]')
     if (!button) return
@@ -206,17 +488,12 @@ export function bindSettings(form) {
       tournament: cycle, dealerChallenge: false, surprise: false,
       cooldown: 0, duplicates: true, gameTime: speed ? 60 : 0, roundTime: 0, attempts: 0,
     }
-    for (const [key, value] of Object.entries(values)) {
-      const input = field(key)
-      if (input.type === 'checkbox') input.checked = value
-      else input.value = String(value)
-    }
-    addedTimer = false
-    limits.open = speed
+    showHelp(null)
+    apply(values)
     pressed(button)
-    sync()
   })
   form.addEventListener('input', event => {
+    showHelp(null)
     pressed(null)
     sync(event.target)
   })

@@ -73,7 +73,7 @@
   transform: translateX(20px);
   background: #191d46;
 }
-.game-rules:disabled :is(label, select, input) {
+.game-rules[data-readonly] :is(label, select, input) {
   cursor: default;
   opacity: 1;
   -webkit-text-fill-color: currentColor;
@@ -89,7 +89,7 @@
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));
   gap: 8px;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 .rule-presets button {
   flex-direction: column;
@@ -118,6 +118,81 @@
 .game-rules .rule-limit.missing { color: #ffadbd; }
 .rule-presets small { margin-top: 4px; }
 .game-rules small:empty { display: none; }
+.rule-label {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rule-label label { cursor: pointer; }
+.rule-help,
+#rule-tip button {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: #b7c3fa;
+  border-radius: 50%;
+}
+.rule-help[aria-expanded=true] {
+  background: #5b5694;
+  color: var(--gold);
+}
+#rule-tip:not([hidden]) {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  margin-block: 8px 0;
+  border: 1px solid #8277cc;
+  background: #2f2c5e;
+  border-radius: 12px;
+  padding: 10px 8px 10px 12px;
+  color: #edeaff;
+  font-size: .88rem;
+  line-height: 1.4;
+  max-height: 28svh;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+#rule-tip div { flex: 1; }
+#rule-tip b { display: block; color: var(--gold); margin-bottom: 3px; }
+#rule-tip button { background: #1e2049; }
+.favorite-rules {
+  padding: 8px 10px;
+  margin-bottom: 13px;
+  border: 1px solid #ffdc7f45;
+  background: #121635a8;
+  border-radius: 13px;
+}
+.favorite-rules [hidden] { display: none; }
+.favorite-buttons:not([hidden]),
+.favorite-confirm:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.favorite-rules button {
+  min-height: 34px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  font-size: .81rem;
+  background: #373a68;
+  color: #e0e5ff;
+}
+.favorite-rules button[data-favorite=save] {
+  background: transparent;
+  color: var(--gold);
+  margin-right: auto;
+  padding-inline: 0;
+}
+.favorite-rules button[data-favorite=load] { color: var(--aqua); }
+.favorite-rules button[data-favorite=delete] { background: transparent; color: #ffb9cf; }
+.favorite-rules small {
+  display: block;
+  margin: 3px 0;
+  font-size: .78rem;
+}
 .game-rules .extras {
   border-top: 1px solid #ffffff24;
   margin-top: 12px;
@@ -180,7 +255,7 @@
 }
 .game-rules:not(:has([value="custom"]:checked)) .rule-custom,
 .game-rules:has([name="rule-tournament"]:checked) :is(.rule-target, .rule-rotation, .rule-lateJoin),
-.game-rules:enabled:has([name="rule-surprise"]:checked) :is(.rule-pool, .rule-length, .rule-custom,
+.game-rules:not([data-readonly]):has([name="rule-surprise"]:checked) :is(.rule-pool, .rule-length, .rule-custom,
   .rule-difficulty, .hint-easy, .hint-medium, .hint-hard, .hint-expert),
 .game-rules:has([value="public"]:checked) .rule-revealHistory,
 .game-rules:has([value="true"]:checked) .rule-rotation,
