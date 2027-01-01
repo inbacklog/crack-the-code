@@ -52,7 +52,10 @@ async function waiting(p, text) {
 }
 async function read(p, sender, text) {
   await p.locator('.chat-unread').filter({ hasText: /^1$/ }).waitFor()
+  assert.equal(await p.locator('#room-chat').isVisible(), false)
+  assert.equal(await p.locator('.chat-unread').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(207, 22, 58)')
   await click(p, 'chat')
+  assert.equal(await p.locator('.chat-trigger').getAttribute('aria-expanded'), 'true')
   const row = p.locator('#chat-log .chat-message').filter({ hasText: text })
   await row.waitFor()
   assert.equal(await row.locator('bdi').innerText(), sender)
@@ -82,7 +85,9 @@ try {
   for (const p of [a, b]) {
     await read(p, 'Alex', greeting)
     assert.equal(await p.locator('#chat-log b').count(), 0)
-    await click(p, 'close')
+    await click(p, 'chat')
+    assert.equal(await p.locator('.chat-trigger').getAttribute('aria-expanded'), 'false')
+    assert.ok(await p.locator('#room-chat').isHidden())
   }
 
   await click(host, 'prepare')
@@ -136,7 +141,23 @@ try {
   await b.locator('#chat-input').press('Backspace')
   assert.equal(await b.locator('#chat-input').inputValue(), '238')
   await snap(b, 'chat-en')
-  await click(b, 'close')
+  await click(b, 'chat')
+  assert.ok(await b.locator('#room-chat').isHidden())
+  await click(a, 'chat')
+  for (const msg of ['Καλή τύχη!', 'Πάμε!']) {
+    await a.locator('#chat-input').fill(msg)
+    await a.locator('#chat-send').click()
+    await a.locator('.chat-message.mine').filter({ hasText: msg }).waitFor()
+  }
+  await click(a, 'chat')
+  await b.locator('.chat-unread').filter({ hasText: /^2$/ }).waitFor()
+  assert.equal(await b.locator('#room-chat').isVisible(), false)
+  await snap(b, 'unread-en')
+  await click(b, 'chat')
+  assert.equal(await b.locator('.chat-unread').textContent(), '')
+  assert.equal(await b.locator('#chat-input').inputValue(), '238')
+  await b.keyboard.press('Escape')
+  assert.equal(await b.locator('#room-chat').isVisible(), false)
   await cells(b, '___5')
   await keys(b, '238')
   await click(b, 'guess')
@@ -181,7 +202,7 @@ try {
   await cells(a, '____')
   assert.equal(await a.locator('#input .pinned').count(), 0)
   await click(a, 'chat')
-  assert.equal(await a.locator('#chat-log .chat-message').count(), 2)
+  assert.equal(await a.locator('#chat-log .chat-message').count(), 4)
   await click(a, 'close')
   await click(a, 'leave')
   await click(a, 'exit')

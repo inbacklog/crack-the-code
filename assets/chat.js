@@ -11,11 +11,13 @@ export function createChat({ net, t, esc, modal, avatar, icon }) {
   let unread = 0, draft = '', pending = '', failure = '', timeout
   const title = () => t('Room chat', 'Συνομιλία δωματίου')
   const log = () => document.querySelector('#modal[open] #chat-log')
+  const isOpen = () => !!log()
   const label = () => unread ? title() + t(', unread messages ', ', αδιάβαστα μηνύματα ') + unread : title()
   const count = () => unread > 99 ? '99+' : unread || ''
 
   function button() {
     return `<button type="button" class="tool chat-trigger" data-act="chat" aria-haspopup="dialog"
+      aria-controls="modal" aria-expanded="${isOpen()}"
       title="${esc(title())}" aria-label="${esc(label())}">${bubble}<span aria-hidden="true"
       class="chat-unread">${count()}</span></button>`
   }
@@ -137,5 +139,5 @@ export function createChat({ net, t, esc, modal, avatar, icon }) {
     updateForm()
   }
 
-  return { button, open, status }
+  return { button, open, status, isOpen }
 }

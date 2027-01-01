@@ -1,5 +1,5 @@
 const prefix = 'crack-the-code-'
-const cache = prefix + '9'
+const cache = prefix + '10'
 const files = [
   './',
   './index.html',

@@ -143,17 +143,28 @@ function error(code) {
   toast(messages[code] || t('Try again.', 'Δοκίμασε ξανά.'))
 }
 function modal(heading, html) {
+  if (chat.isOpen()) dismiss()
   document.body.append($('#toast'))
 
   dialog.innerHTML = `<div class="line"><h2 id="modalTitle">${heading}</h2>${
     tool('close', 'close', t('Close', 'Κλείσιμο'))
   }</div>${html}`
-  if (!dialog.open) dialog.showModal()
+  if (!dialog.open) {
+    // Chat opens below its toggle so a second tap on the bubble closes it.
+    // Other dialogs still block the game until dismissed.
+    if ($('#room-chat')) {
+      const trigger = $('.chat-trigger')
+      dialog.style.setProperty('--chat-top', Math.max(8, trigger.getBoundingClientRect().bottom + 10) + 'px')
+      trigger.setAttribute('aria-expanded', 'true')
+      dialog.show()
+    } else dialog.showModal()
+  }
   dialog.scrollTop = 0
 }
 function dismiss() {
   if (resultURL) URL.revokeObjectURL(resultURL)
   resultURL = null
+  if (chat.isOpen()) $('.chat-trigger')?.setAttribute('aria-expanded', 'false')
   if (dialog.open) dialog.close()
   document.body.append($('#toast'))
 }
@@ -1353,6 +1364,12 @@ document.addEventListener('submit', (e) => {
   if (send({ type: 'settings', settings })) dismiss()
 })
 document.addEventListener('keydown', (e) => {
+  if (chat.isOpen() && e.key === 'Escape' && !e.isComposing) {
+    e.preventDefault()
+    dismiss()
+    $('.chat-trigger')?.focus({preventScroll:true})
+    return
+  }
   if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
   if (e.key === 'Enter' && ['nick', 'code'].includes(e.target.id)) {
     return enter(screen === 'join' ? 'connect' : 'create')
@@ -1384,6 +1401,9 @@ document.addEventListener('paste', (e) => {
   draft.fill(code)
   updateInput()
 })
+document.addEventListener('pointerdown', e => {
+  if (chat.isOpen() && !e.target.closest('#modal, .chat-trigger')) dismiss()
+})
 document.addEventListener('click', async (e) => {
   const button = e.target.closest('[data-act]')
   if (!button) return
@@ -1412,7 +1432,8 @@ document.addEventListener('click', async (e) => {
       preferences()
       break
     case 'chat':
-      if (view && !local && net.chatSupported) chat.open()
+      if (chat.isOpen()) dismiss()
+      else if (view && !local && net.chatSupported) chat.open()
       break
     case 'help':
       help()

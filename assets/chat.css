@@ -2,12 +2,27 @@
   position: relative;
   color: var(--aqua);
 }
+.chat-trigger[aria-expanded=true] {
+  background: #193e53;
+  border-color: var(--aqua);
+}
+#modal:has(#room-chat) {
+  position: fixed;
+  z-index: 8;
+  inset: var(--chat-top) auto auto max(12px, calc((100% - 1760px)/2 + 60px));
+  margin: 0;
+  max-height: calc(100dvh - var(--chat-top) - 12px);
+  overflow: auto;
+  box-shadow: 0 16px 48px #02061bcc;
+}
+#modal:has(#room-chat) > .line { margin-bottom: 8px; }
+#modal:has(#room-chat) h2 { font-size: clamp(17px, 5vw, 22px); }
 .chat-unread:not(:empty) {
   position: absolute;
   right: -6px;
   top: -7px;
-  background: var(--gold);
-  color: var(--deep);
+  background: #cf163a;
+  color: white;
   box-shadow: 0 0 0 2px var(--panel);
   border-radius: 12px;
   font-size: 12px;
