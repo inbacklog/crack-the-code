@@ -1,9 +1,11 @@
 import { alphabet, Game, generate, normalize, reactions, valid } from './game.js'
-import { avatarArt, avatarNames } from './assets/avatars.js'
+import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
+import { openNotes, clearNotes } from './assets/notes.js'
+import { resultsImage } from './assets/results.js'
 import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
 import { city, icon } from './icons.js'
-import { label, readSettings, settingsForm } from './settings.js'
+import { bindSettings, label, readSettings, settingsForm } from './settings.js'
 
 const $ = (s) => document.querySelector(s)
 const stage = $('#stage'), dialog = $('#modal')
@@ -53,12 +55,11 @@ const me = () => byId(view.me)
 const owner = () => !!local || view.me === view.host
 const admin = () => owner() || view.me === view.dealer
 const canStart = () => !!local || view.me === (view.dealer || view.host)
-const faces = ['🦊', '🐼', '🐯', '🐸', '🦝', '🐙', '🐵', '🦁', '🐨', '🐧', '🐺', '🐱', ...avatarNames]
+const faces = [...avatarEmoji, ...avatarNames]
 const artStart = faces.length - avatarNames.length
 let face = Number(read('avatar') ?? artStart + Math.floor(Math.random() * avatarNames.length))
 const avatar = (name, choice) => {
-  const num = Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0)
-  const i = faces[choice] ? choice : num % faces.length
+  const i = avatarIndex(name, choice)
   if (i >= artStart) return `<span aria-hidden="true" class="avatar illustrated">${avatarArt(i)}</span>`
   return `<span aria-hidden="true" class="avatar" style="--h:${(i * 41) % 360}">${faces[i]}</span>`
 }
@@ -94,6 +95,8 @@ function error(code) {
     nameTaken: t('That name is taken. Try another.', 'Το όνομα χρησιμοποιείται. Δοκίμασε άλλο.'),
     roomFull: t('This room is full.', 'Το δωμάτιο είναι γεμάτο.'),
     locked: t('The host locked this room.', 'Το δωμάτιο είναι κλειδωμένο.'),
+    tournamentOffline: t('Everyone must be online to start a tournament game.', 'Για να ξεκινήσει η παρτίδα του τουρνουά πρέπει να είναι όλοι συνδεδεμένοι.'),
+    needLimit: t('Dealer Challenge needs a game timer or a guess limit.', 'Η πρόκληση dealer χρειάζεται χρονικό όριο παρτίδας ή όριο προσπαθειών.'),
     spectatorsOff: t('Spectating is off.', 'Δεν επιτρέπονται θεατές.'),
     inProgress: t('Game in progress. Try joining as a spectator.', 'Η παρτίδα ξεκίνησε. Δοκίμασε ως θεατής.'),
     forbidden: t('Only the host or dealer can do that.', 'Αυτό γίνεται μόνο από τον οικοδεσπότη ή τον dealer.'),
@@ -139,6 +142,8 @@ function modal(heading, html) {
   dialog.scrollTop = 0
 }
 function dismiss() {
+  if (resultURL) URL.revokeObjectURL(resultURL)
+  resultURL = null
   if (dialog.open) dialog.close()
   document.body.append($('#toast'))
 }
@@ -188,6 +193,8 @@ function help() {
         'Κερδίζει όποιος το βρει πρώτος. Στη λειτουργία με γύρους, παίζετε από μία φορά πριν εμφανιστούν τα σκορ και μπορεί να κερδίσουν πολλοί μαζί. Κάθε νίκη δίνει έναν πόντο. Φτάσε τον στόχο νικών για να πάρεις τη σειρά.',
       )
     }</p>
+  <p>${t('Use Notes to mark possible characters in each slot. Only you can see your notes. In a tournament everyone deals once. The highest total wins. Dealer Challenge rewards the dealer when time or guesses run out without a solution.',
+    'Στις Σημειώσεις σημείωσε πιθανούς χαρακτήρες για κάθε θέση. Μόνο εσύ βλέπεις τις σημειώσεις σου. Στο τουρνουά όλοι γίνονται dealer μία φορά. Κερδίζει όποιος μαζέψει τους περισσότερους πόντους. Στην πρόκληση dealer ο dealer κερδίζει αν λήξει ο χρόνος ή τελειώσουν οι προσπάθειες χωρίς λύση.')}</p>
   ${primary('close', t('Got it', 'Το έπιασα'))}`,
   )
 }
@@ -360,12 +367,12 @@ function roster() {
         : ''
       return `<div class="line person"><div class="row">${playerFace(p)}<div class="who"><b>${
         esc(p.name)
-      } ${role}</b><small class="${dealer ? 'gold-text' : p.ready ? 'aqua' : ''}">${status} ${
+      } ${role}${streak(p)}</b><small class="${dealer ? 'gold-text' : p.ready ? 'aqua' : ''}">${status} ${
         p.points ? ' · ' + p.points + ' ' + t('pts', 'πτ.') : ''
       }</small></div></div>
         <div class="row">
         ${
-        admin() && !p.spectator && !dealer && p.online
+        admin() && !activeTournament() && !p.spectator && !dealer && p.online
           ? btn('dealer', t('Make dealer', 'Νέος dealer'), 'mini', `data-value="${esc(p.id)}"`)
           : ''
       }
@@ -394,7 +401,8 @@ function lobby() {
     [t('Difficulty', 'Δυσκολία'), label(s.difficulty || 'easy', t)],
     [t('Repeated characters', 'Επανάληψη χαρακτήρων'), s.repeats ? t('Yes', 'Ναι') : t('No', 'Όχι')],
     [t('Mode', 'Λειτουργία'), label(s.mode, t)],
-    [t('Wins needed', 'Στόχος νικών'), s.target],
+    s.tournament ? [t('Tournament', 'Τουρνουά'), t('One deal each', 'Μία φορά dealer ο καθένας')] :
+      [t('Wins needed', 'Στόχος νικών'), s.target],
     [t('Next dealer', 'Επόμενος dealer'), s.auto ? t('Computer', 'Υπολογιστής') : label(s.rotation, t)],
     [t('Visibility', 'Ορατότητα'), label(s.visibility, t)],
   ]
@@ -425,6 +433,8 @@ function lobby() {
       }</b>…</p>`
   }
     ${btn('rules', icon('sliders') + settingsTitle(), 'big navy')}
+    ${gameExtras()}
+    ${tournamentPanel()}
     <dl>${details.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${statsLink()}
   </section></div>`
@@ -594,7 +604,7 @@ function board() {
       `<div class="scores ${p.id === view.me ? 'own' : ''} ${view.winners.includes(p.id) ? 'winning' : ''}">
       <div class="row"><i>${p.rank ?? ''}</i><span class="online ${p.online ? '' : 'off'}" title="${
         p.online ? t('Online', 'Εντός') : t('Offline', 'Εκτός')
-      }">${playerFace(p)}</span><div class="who"><b>${esc(p.name)}</b><small>${
+      }">${playerFace(p)}</span><div class="who"><b>${esc(p.name)}${streak(p)}</b><small>${
         p.id === view.dealer
           ? 'Dealer'
           : p.spectator
@@ -605,6 +615,8 @@ function board() {
           ? t('Playing', 'Παίζει')
           : p.submitted
           ? t('Sent', 'Έστειλε')
+          : view.tournament && !view.tournament.cancelled
+          ? `${view.tournament.scores[p.id] ?? 0} ${t('tournament pts', 'πτ. τουρνουά')}`
           : `${p.wins}/${view.settings.target} ${t('wins', 'νίκες')}`
       }</small></div></div>
       <span>${p.attempts ?? '–'}</span><span>${ratio(p.latest)}</span><span>${
@@ -619,7 +631,7 @@ function historyPane() {
   const everyone = (!local && view.dealer === view.me) || view.settings.visibility === 'public' ||
     (view.phase === 'ended' && view.settings.revealHistory)
   const personal = view.me !== view.dealer && !me().spectator && !(local && view.phase === 'ended')
-  const winnersOnly = !everyone && view.phase === 'ended' && view.winners.length > 0
+  const winnersOnly = !everyone && !view.dealerWin && view.phase === 'ended' && view.winners.length > 0
   if (!personal && !everyone && !winnersOnly) return ''
   const mine = personal && ((!everyone && !winnersOnly) || showing === 'mine')
   const rows = view.players.filter((p) => !mine || p.id === view.me).flatMap((p) =>
@@ -652,17 +664,116 @@ function historyPane() {
     `<p class="tiny">${t('Guesses will appear here.', 'Εδώ θα φαίνονται οι προσπάθειες.')}</p>`
   }</div></section>`
 }
+const notesTitle = () => t('My notes', 'Σημειώσεις μου')
+const shareTitle = () => t('Share results', 'Κοινοποίηση αποτελεσμάτων')
+const activeTournament = () => view.tournament && !view.tournament.finished && !view.tournament.cancelled
+let resultURL = null
+
+function gameExtras() {
+  const s = view.settings
+  const types = [
+    [s.surprise, t('🎲 Surprise', '🎲 Έκπληξη')],
+    [s.tournament, t('🏆 Tournament', '🏆 Τουρνουά')],
+    [s.dealerChallenge, t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer')],
+    [s.streaks, t('🔥 Win streaks', '🔥 Σερί νικών')],
+    [s.achievements, t('🏅 Achievements', '🏅 Επιτεύγματα')],
+  ].filter(([enabled]) => enabled)
+  return types.length ? `<div class="room-extras">${types.map(([,text]) => `<span>${text}</span>`).join('')}</div>` : ''
+}
+
+function tournamentPanel() {
+  const tour = view.tournament
+  if (!tour) return ''
+  if (tour.cancelled) return `<p class="tiny">${t(
+    'A player left. Tournament cancelled. Room points are kept.',
+    'Παίκτης αποχώρησε. Το τουρνουά ακυρώθηκε. Οι πόντοι δωματίου παραμένουν.',
+  )}</p>`
+  const leaders = tour.leaders.map(byId).filter(Boolean).map(p => esc(p.name)).join(' · ')
+  const scores = tour.roster.map(byId).filter(Boolean).sort((a,b) => tour.scores[b.id] - tour.scores[a.id])
+  const final = tour.finished
+    ? `<div class="leaders">${icon('crown', 24)}${leaders ? t('Top spot', 'Κορυφή') + ' · ' + leaders : t('No winner', 'Χωρίς νικητή')}</div>` : ''
+  const upNext = byId(tour.roster[tour.replay ? tour.index - 1 : tour.index])
+  return `<section class="tournament${tour.finished ? ' trophy' : ''}">
+    <h3>${icon('cup', 20)}${t('Tournament', 'Τουρνουά')}<small>${tour.index} / ${tour.total}</small></h3>
+    ${final}
+    <div class="tour-list">${scores.map(p =>
+      `<div class="line"><span>${esc(p.name)}${p.id === view.dealer ? ' · Dealer' : ''}</span><b>${tour.scores[p.id]}</b></div>`
+    ).join('')}</div>
+    ${upNext && !tour.finished ? `<small>${tour.replay ? t('Replay with', 'Επανάληψη με') : t('Next dealer', 'Επόμενος dealer')} · ${esc(upNext.name)}</small>` : ''}
+    ${owner() && view.phase === 'lobby' ? btn('stop-tour',t('End tournament', 'Λήξη τουρνουά'), 'mini') : ''}
+  </section>`
+}
+
+function streak(p) {
+  return p.streak >= 2 ? ` <span class="streak" ${title(t('Consecutive wins', 'Συνεχόμενες νίκες'))}>🔥${p.streak}</span>` : ''
+}
+function badgeTitle(key) {
+  return {
+    lucky: t('🎯 Lucky Shot', '🎯 Με την πρώτη'),
+    speed: t('⚡ Speed Demon', '⚡ Αστραπή'),
+    comeback: t('💥 Comeback King', '💥 Στο νήμα'),
+    vault: t('🛡️ Vault Keeper', '🛡️ Φύλακας'),
+  }[key]
+}
+function awards() {
+  return (view.awards || []).filter(a => byId(a.id)).map(a =>
+    `<span class="award">${badgeTitle(a.badge)}${view.winners.length > 1 ? ' · ' + esc(byId(a.id).name) : ''}</span>`
+  ).join('')
+}
+function honors(people) {
+  const collected = people.map(p => {
+    const badges = (p.badges || []).map(badgeTitle)
+    if (p.bestStreak >= 2) badges.unshift(t('🔥 Best streak', '🔥 Καλύτερο σερί') + ' × ' + p.bestStreak)
+    return badges.length ? `<div><b>${esc(p.name)}</b> · ${badges.join(' · ')}</div>` : ''
+  }).join('')
+  return collected ? `<div class="honors">${collected}</div>` : ''
+}
+
+async function previewResults() {
+  modal(shareTitle(), `<div class="results-preview" aria-live="polite"><p>${t('Preparing image…', 'Δημιουργία εικόνας…')}</p></div>`)
+  const box = $('.results-preview')
+  try {
+    const blob = await resultsImage(view, t)
+    if (!box.isConnected || !dialog.open) return
+    const name = 'crack-the-code-' + view.game + '.png'
+    resultURL = URL.createObjectURL(blob)
+    box.innerHTML = `<img src="${resultURL}" alt="${t('Final rankings', 'Τελική κατάταξη')}">
+      <a class="big navy" href="${resultURL}" download="${name}">${t('Save image', 'Αποθήκευση εικόνας')}</a>`
+    if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
+      const file = new File([blob], name, {type: 'image/png'})
+      const data = {files: [file], title: 'Crack the Code'}
+      if (navigator.canShare(data)) {
+        const share = document.createElement('button')
+        share.className = 'big gold'
+        share.innerHTML = icon('share') + shareTitle()
+        share.onclick = async () => {
+          try {
+            await navigator.share(data)
+          } catch (e) {
+            if (e.name !== 'AbortError') toast(t('Save the image to share it.', 'Αποθήκευσε την εικόνα για να τη στείλεις.'))
+          }
+        }
+        box.querySelector('a').before(share)
+      }
+    }
+  } catch {
+    if (box.isConnected && !box.querySelector('img')) {
+      box.textContent = t('Could not create image. Try again.', 'Η εικόνα δεν δημιουργήθηκε. Δοκίμασε ξανά.')
+    }
+  }
+}
+
 const statsTitle = () => t('Session stats', 'Στατιστικά παρέας')
 function statsLink() {
-  return view.players.some(p => p.games)
+  return view.players.some(p => p.games || p.points)
     ? btn('stats', icon('cup', 16) + statsTitle(), 'mini stats-link')
     : ''
 }
 
 function statsTable() {
-  const people = view.players.filter(p => p.games).sort((a, b) => b.points - a.points ||
+  const people = view.players.filter(p => p.games || p.points).sort((a, b) => b.points - a.points ||
     (a.fastestSolve ?? Infinity) - (b.fastestSolve ?? Infinity))
-  const avg = (n) => n.toFixed(1).replace('.', t('.', ','))
+  const avg = (n) => n == null ? '–' : n.toFixed(1).replace('.', t('.', ','))
   const best = (ms) => ms == null ? '–' : `${time(ms)}${t('.', ',')}${Math.floor(ms / 100) % 10}`
   return `<table class="session"><thead><tr>
     <th>${t('Player', 'Παίκτης')}</th><th>${t('Games', 'Παρτίδες')}</th><th>${t('Wins', 'Νίκες')}</th>
@@ -671,9 +782,9 @@ function statsTable() {
       <th scope="row">${esc(p.name)}</th><td>${p.games}</td><td>${p.points}</td>
       <td>${avg(p.averageGuesses)}</td><td>${best(p.fastestSolve)}</td></tr>`).join('')}</tbody></table>
     <p class="tiny">${t(
-      'Average guesses per game and fastest solve. Games as dealer or spectator don’t count.',
-      'Μέσος όρος προσπαθειών ανά παρτίδα και ταχύτερη λύση. Δεν μετράνε οι παρτίδες ως dealer ή θεατής.',
-    )}</p>`
+      'Games and wins include Dealer Challenges. Average tries and fastest solve only count games as a guesser.',
+      'Στις παρτίδες και στις νίκες μετράνε και οι προκλήσεις dealer. Ο Μ.Ο. και το ρεκόρ αφορούν μόνο τις παρτίδες στις οποίες μαντεύεις.',
+    )}</p>${honors(people)}`
 }
 
 function podium() {
@@ -776,21 +887,28 @@ function playing() {
     }</h2>`}
   return `<div class="layout"><div class="stack">
     <section class="pane play center">${controls()}
-      <div class="play-detail">${label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}</div>
+    <div class="play-detail">${label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}
+      ${s.dealerChallenge ? ' · ' + t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer') : ''}</div>
       ${timers()}${
     p.latest != null && !local && !p.submitted
       ? `<div class="last-score">${t('Last guess', 'Τελευταία προσπάθεια')} <strong>${
         ratio(p.latest)
       }</strong></div>`
       : ''
-  }${body}${reactionStrip()}</section>
-    ${historyPane()}</div><div class="stack">${board()}${statsLink()}</div></div>`
+  }${body}
+    ${p.id !== view.dealer && !p.spectator && view.phase === 'playing' && !pass?.done
+      ? btn('notes', icon('notes', 17) + notesTitle(), 'mini personal-notes') : ''}
+    ${reactionStrip()}</section>
+    ${historyPane()}</div><div class="stack">${board()}${tournamentPanel()}${statsLink()}</div></div>`
 }
 function ended() {
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   return `<div class="layout"><div class="stack">
     <section class="reveal pane center">${podium() || icon('unlock', 54)}
     <h2>${view.winners.length ? names(view.winners) + '!' : t('No winner', 'Χωρίς νικητή')}</h2>
+    ${view.dealerWin ? `<strong class="aqua">${t('The dealer defended the code!', 'Ο dealer κράτησε τον κωδικό μυστικό!')}</strong>` : ''}
+    ${awards()}
+    ${tournamentPanel()}
     <p>${
     view.champions.length && view.settings.target > 1
       ? t('Series won by ', 'Η σειρά ανήκει σε ') + names(view.champions)
@@ -801,11 +919,14 @@ function ended() {
     admin()
       ? primary(
         'again',
-        view.champions.length ? t('Play again', 'Παίξτε ξανά') : t('Next game', 'Επόμενη παρτίδα'),
+        view.tournament?.replay ? t('Replay this deal', 'Επανάληψη παρτίδας') :
+          view.champions.length || view.tournament?.finished ? t('Play again', 'Παίξτε ξανά') : t('Next game', 'Επόμενη παρτίδα'),
         'play',
       )
       : `<p>${t('Waiting for the next game…', 'Αναμονή για την επόμενη παρτίδα…')}</p>`
-  }${reactionStrip()}</section>
+  }
+    ${btn('results', icon('share', 17) + shareTitle(), 'mini share-results')}
+    ${reactionStrip()}</section>
     ${historyPane()}</div><div class="stack">${board()}
     <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}</section>
     </div></div>`
@@ -896,6 +1017,7 @@ function receive(next) {
 }
 function status(s) {
   if (s === 'closed') {
+    clearNotes()
     view = null
     secretSetup = false
     resetEntry()
@@ -905,6 +1027,7 @@ function status(s) {
   if (s !== 'connected') render()
 }
 function newLocal() {
+  clearNotes()
   try {
     const g = new Game()
     localNames.forEach((name, i) => {
@@ -993,10 +1116,11 @@ function enter(action) {
   net.join(room, nick, $('#spectate').checked)
 }
 function rules() {
-  const edit = view.phase === 'lobby' && admin()
+  const edit = view.phase === 'lobby' && admin() && !activeTournament()
+  const settings = edit ? { ...view.settings, ...view.manual } : view.settings
   modal(
     settingsTitle(),
-    `<form id="rules">${settingsForm(view.settings, t, !!local, !edit)}
+    `<form id="rules"><div class="rule-body">${settingsForm(settings, t, !!local, !edit)}</div>
     ${
       edit
         ? `<button type="submit" class="big gold">${icon('check')}${t('Save settings', 'Αποθήκευση')}</button>`
@@ -1004,6 +1128,7 @@ function rules() {
     }</form>`,
     'rules',
   )
+  if (edit) bindSettings($('#rules'))
 }
 function confirmAction(act, message, val = '') {
   modal(
@@ -1193,6 +1318,20 @@ document.addEventListener('click', async (e) => {
       break
     case 'ready':
       send({ type: 'ready', ready: !me().ready })
+      break
+    case 'notes':
+      modal(notesTitle(), '<div id="notes"></div>')
+      openNotes($('#notes'), view, t)
+      break
+    case 'results':
+      await previewResults()
+      break
+    case 'stop-tour':
+      confirmAction('cancel-tour', t('End tournament and keep room points?', 'Λήξη τουρνουά με διατήρηση των πόντων δωματίου;'))
+      break
+    case 'cancel-tour':
+      dismiss()
+      send({ type: 'cancelTournament' })
       break
     case 'stats':
       modal(statsTitle(), statsTable())

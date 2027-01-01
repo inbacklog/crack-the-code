@@ -21,8 +21,7 @@
   font-weight: 750;
   text-align: left;
 }
-.game-rules :is(.rule-custom, .rule-repeats, .rule-difficulty, .rule-visibility, .rule-revealHistory, .rule-maxPlayers,
-  .rule-duplicates, .rule-spectators, .rule-lateJoin, small) {
+.game-rules :is(.rule-custom, .rule-difficulty, .rule-visibility, .rule-maxPlayers, small) {
   grid-column: 1 / -1;
 }
 .game-rules :is(input, select) {
@@ -38,7 +37,8 @@
   outline: 2px solid #ffd056;
   outline-offset: 3px;
 }
-.game-rules :is(.rule-repeats, .rule-duplicates, .rule-spectators, .rule-lateJoin, .rule-revealHistory) {
+.game-rules .rule-field:has([role=switch]) {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -85,6 +85,68 @@
   font-size: .85rem;
   margin: -4px 0 0;
 }
+.rule-presets {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.rule-presets button {
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 0;
+  border-radius: 12px;
+  background: linear-gradient(#383d75,#2b3062);
+  box-shadow: inset 0 1px #ffffff38,0 3px #101331;
+  border: 1px solid #7077b6;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+.rule-presets svg { color: var(--aqua); }
+.rule-presets [data-preset=speed] svg { color: #ff9ac4; }
+.rule-presets [data-preset=tournament] svg { color: var(--gold); }
+.rule-presets [aria-pressed=true] {
+  border-color: var(--gold);
+  background: #373060;
+  box-shadow: inset 0 0 0 1px var(--gold),0 3px #101331;
+}
+.rule-presets small,
+.game-rules .rule-limit {
+  margin: 0;
+  color: var(--gold);
+}
+.game-rules .rule-limit.missing { color: #ffadbd; }
+.rule-presets small { margin-top: 4px; }
+.game-rules small:empty { display: none; }
+.game-rules .extras {
+  border-top: 1px solid #ffffff24;
+  margin-top: 12px;
+  padding-top: 10px;
+  row-gap: 8px;
+}
+.game-rules .extras .rule-field { min-height: 36px; }
+.game-rules .extras .rule-field:has(:checked) { color: var(--aqua); }
+#modal[open]:has(#rules) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#rules {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#rules .rule-body {
+  overflow-y: auto;
+  padding: 6px;
+  margin: 0 -6px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#rules > .big {
+  flex-shrink: 0;
+}
+#rules .rule-field { scroll-margin-block: 10px; }
 .game-rules details {
   border-top: 1px solid #ffffff24;
   padding: 0;
@@ -117,14 +179,23 @@
   display: block;
 }
 .game-rules:not(:has([value="custom"]:checked)) .rule-custom,
+.game-rules:has([name="rule-tournament"]:checked) :is(.rule-target, .rule-rotation, .rule-lateJoin),
+.game-rules:enabled:has([name="rule-surprise"]:checked) :is(.rule-pool, .rule-length, .rule-custom,
+  .rule-difficulty, .hint-easy, .hint-medium, .hint-hard, .hint-expert),
 .game-rules:has([value="public"]:checked) .rule-revealHistory,
 .game-rules:has([value="true"]:checked) .rule-rotation,
 .game-rules:has([value="free"]:checked, [value="survival"]:checked) .rule-roundTime:has(:valid) {
   display: none;
 }
+.game-rules:has([name="rule-tournament"]:checked) :is(.rule-mode, .rule-auto),
+.game-rules:has([value="true"]:checked) .rule-auto {
+  grid-column: 1 / -1;
+}
 @media (max-width: 380px) {
   .game-rules .rule-grid { gap: 10px 6px; }
   .game-rules select { padding-inline: 5px; }
+  .rule-presets { gap: 5px; }
+  .rule-presets button { font-size: .75rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .game-rules input[type=checkbox]::before { transition: transform .16s ease; }

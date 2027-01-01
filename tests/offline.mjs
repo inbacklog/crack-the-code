@@ -117,6 +117,13 @@ try {
   await tap('start')
   await handoff('Νίκος')
   await checkPad('ΑΨΩ')
+  const omegaNote = find('[data-note-key="Ω"]')
+  await tap('notes')
+  await omegaNote.tap()
+  assert.equal(await omegaNote.getAttribute('aria-pressed'), 'true')
+  await fit('Greek notes')
+  if (process.env.SNAPSHOTS) await page.screenshot({path: 'test-results/Greek-notes.png'})
+  await tap('close')
   await page.evaluate(() => {
     const clipboardData = new DataTransfer()
     clipboardData.setData('text/plain', 'ΩΒΓ')
@@ -134,6 +141,9 @@ try {
   await tap('pass')
   await handoff('Έλλη')
   await checkPad('ΑΨΩ')
+  await tap('notes')
+  assert.equal(await omegaNote.getAttribute('aria-pressed'), 'false')
+  await tap('close')
   assert.equal(await find('#history .record').count(), 0)
   assert.doesNotMatch(await compact('#stage'), /ΩΑΨ|1\/3/)
   await keys('ΨΑΩ')
@@ -142,6 +152,9 @@ try {
   await tap('pass')
   await handoff('Νίκος')
   await checkPad('ΑΨΩ')
+  await tap('notes')
+  assert.equal(await omegaNote.getAttribute('aria-pressed'), 'true')
+  await tap('close')
   assert.equal(await compact('#history .record b'), 'ΩΑΨ')
   assert.doesNotMatch(await compact('#stage'), /ΨΑΩ|0\/3/)
   await tap('retry')
@@ -154,6 +167,12 @@ try {
   assert.match(await find('.reveal h2').innerText(), /Νίκος/)
   assert.equal(await compact('#history .winning b'), 'ΩΨΑ')
   await fit('Winner')
+  await tap('results')
+  await find('.results-preview img').waitFor()
+  await page.waitForFunction(() => document.querySelector('.results-preview img')?.naturalWidth === 1080)
+  await fit('Offline results image')
+  if (process.env.SNAPSHOTS) await page.screenshot({path:'test-results/Greek-share.png'})
+  await tap('close')
 
   await tap('again')
   assert.match(await find('.setup h2').innerText(), /Παρτίδα 2/)
@@ -173,7 +192,7 @@ try {
   assert.equal(await page.evaluate(() => navigator.onLine), false)
   assert.deepEqual(errors, [])
   console.log(
-    'Passed offline reload, Greek mobile controls, private handoffs, scores, avatar and dealer rotation',
+    'Passed offline reload, Greek mobile controls, private notes, PNG results, scores, avatar and dealer rotation',
   )
 } finally {
   await browser.close()

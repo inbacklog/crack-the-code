@@ -1405,6 +1405,119 @@ dialog .big {
   .session thead { font-size: 10px; }
   .medalist b { font-size: 12px; }
 }
+.room-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+.room-extras span,
+.award,
+.streak {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #e4dfff;
+  padding: 4px 8px;
+  background: #956cff24;
+  border-radius: 9px;
+  border: 1px solid #aa91ff45;
+  overflow-wrap: anywhere;
+}
+.streak {
+  font-size: 12px;
+  padding: 0 3px;
+  white-space: nowrap;
+  color: #ffcf77;
+  background: #ef772326;
+  border-color: #fa9b4944;
+}
+.award {
+  color: var(--gold);
+  border-color: #ffc77044;
+  background: #ffcf5312;
+  margin: 8px 3px 0;
+  max-width: 100%;
+}
+.tournament {
+  background: linear-gradient(125deg,#332a68,#1b1b42);
+  border: 1px solid #9a8eff61;
+  border-radius: 18px;
+  padding: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.tournament.trophy {
+  border-color: #ffcf5370;
+  background: linear-gradient(120deg,#563355,#2d2559 75%);
+}
+.reveal .tournament,
+.setup .tournament {
+  margin-block: 16px;
+}
+.tournament h3 {
+  font-size: 17px;
+}
+.tournament h3 small {
+  color: var(--gold);
+}
+.tournament .leaders {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gold);
+  font-size: 18px;
+  font-weight: 900;
+  margin-top: 9px;
+}
+.tour-list {
+  margin-top: 8px;
+  max-height: 175px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.tour-list .line {
+  padding: 5px 3px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.tour-list b { color: var(--aqua); }
+.tournament > small {
+  display: block;
+  margin-top: 5px;
+}
+.tournament .mini { margin-top: 12px; }
+.honors {
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.honors > div {
+  padding-top: 10px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.honors b { color: var(--text); }
+.personal-notes,
+.share-results { margin-top: 14px; }
+.personal-notes { color: var(--aqua); }
+.results-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.results-preview a {
+  justify-content: center;
+  align-items: center;
+  color: var(--text);
+  text-decoration: none;
+  text-align: center;
+  font-weight: 900;
+}
+.results-preview .big { min-height: 50px; }
 @media (prefers-reduced-motion:reduce) {
   * {
     animation: none!important;

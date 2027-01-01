@@ -1,0 +1,94 @@
+.scratchpad p {
+  font-size: 15px;
+  line-height: 1.4;
+  margin: 0 0 16px;
+}
+.note-positions,
+.note-keys {
+  display: grid;
+  gap: 7px;
+}
+.note-positions {
+  grid-template-columns: repeat(var(--note-cols),minmax(0,1fr));
+}
+.note-positions button {
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: 2px;
+  background: var(--deep);
+  border: 2px solid #52588c;
+  border-radius: 12px;
+  padding: 5px 0;
+  color: var(--muted);
+}
+.note-positions span {
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 2px;
+}
+.note-positions b {
+  font-size: clamp(14px,4vw,18px);
+  font-weight: 1000;
+  color: var(--text);
+  letter-spacing: -.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-positions [aria-pressed=true] {
+  background: linear-gradient(225deg,var(--gold) 9px,#3c3048 9px);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.note-actions {
+  color: var(--gold);
+  margin: 14px 0 10px;
+  flex-wrap: wrap;
+}
+.note-keys {
+  grid-template-columns: repeat(auto-fit,minmax(43px,1fr));
+  max-height: min(33svh,260px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 0 4px;
+  scrollbar-width: thin;
+}
+.note-keys button {
+  min-height: 44px;
+  position: relative;
+  font-size: 20px;
+  background: linear-gradient(#474e85,#363d72);
+  border-radius: 11px;
+  border: 1px solid #696fa0;
+  box-shadow: 0 3px 0 var(--deep);
+}
+.note-keys button:focus-visible {
+  outline-offset: -4px;
+}
+.note-keys [aria-pressed=true] {
+  background: var(--aqua);
+  border-color: #b6fff1;
+  color: var(--deep);
+  box-shadow: 0 3px 0 #348d89;
+}
+.note-keys [aria-pressed=true]:after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 4px;
+  transform: rotate(-45deg);
+  border: solid var(--deep);
+  border-width: 0 0 2px 2px;
+}
+.note-keys [aria-pressed=true]:focus-visible {
+  outline-color: var(--deep);
+}
+.scratchpad small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 13px;
+}

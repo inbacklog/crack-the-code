@@ -3,6 +3,7 @@
 // player ID specified inside a guess.
 export const defaults = Object.freeze({
   length: 4, pool: 'numbers', custom: 'ABC123', repeats: true, difficulty: 'easy',
+  tournament: false, dealerChallenge: false, streaks: false, achievements: false, surprise: false,
   mode: 'free', attempts: 0, roundTime: 0, gameTime: 0,
   cooldown: 0, duplicates: true, maxPlayers: 12, spectators: true,
   lateJoin: false, target: 1, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false
@@ -98,6 +99,12 @@ function configure(previous, patch) {
     [...s.custom].length === s.custom.length, 'badSettings')
   const size = alphabet(s).length
   check(size >= 2 && (s.repeats || size >= s.length), 'badSettings')
+  check(!s.auto || (!s.tournament && !s.dealerChallenge), 'badSettings')
+  check(!s.dealerChallenge || s.gameTime || s.attempts || s.mode === 'survival', 'needLimit')
+  if (s.tournament) {
+    s.rotation = 'next'
+    s.lateJoin = false
+  }
   return s
 }
 
@@ -137,6 +144,8 @@ export class Game {
     this.received = 0
     this.winners = []
     this.champions = []
+    this.dealerWin = false
+    this.awards = []
     this.roundEnd = this.gameEnd = this.startedAt = this.stoppedAt = 0
     for (const p of this.players.values()) {
       resetPlayer(p)
@@ -145,6 +154,7 @@ export class Game {
   }
 
   get dealer() { return this.settings.auto ? null : this.chosen }
+  get inTournament() { return this.tournament && !this.tournament.finished && !this.tournament.cancelled }
   get limit() { return this.settings.attempts || (this.settings.mode === 'survival' ? 6 : 0) }
   get members() { return [...this.players.values()].filter(p => !p.spectator) }
   get competitors() { return this.members.filter(p => p.id !== this.dealer) }
@@ -164,12 +174,14 @@ export class Game {
       check(this.settings.spectators && this.host, 'spectatorsOff')
       check(others.length - this.members.length < 32, 'roomFull')
     } else {
+      check(!this.inTournament, 'inProgress')
       check(!['playing', 'paused'].includes(this.phase) || this.settings.lateJoin, 'inProgress')
       check(this.members.length < this.settings.maxPlayers, 'roomFull')
     }
     const p = {
       id, name, avatar: null, online: true, spectator, ready: false, order: ++this.sequence,
-      wins: 0, points: 0, games: 0, totalGuesses: 0, fastestSolve: null, lastReactionAt: null
+      wins: 0, points: 0, games: 0, totalGuesses: 0, fastestSolve: null, lastReactionAt: null,
+      streak: 0, bestStreak: 0, badges: []
     }
     resetPlayer(p)
     this.players.set(id, p)
@@ -199,6 +211,12 @@ export class Game {
 
   leave(id) {
     if (!this.players.delete(id)) return
+    if (this.inTournament && this.tournament.roster.includes(id)) {
+      if (this.phase === 'lobby') {
+        this.tournament = null
+        this.settings.tournament = false
+      } else this.tournament.cancelled = true
+    }
     if (this.reaction?.id === id) this.reaction = null
     if (id === this.host) this.host = (this.members.find(p => p.online) || this.members[0])?.id || null
     // A replacement may compete in the current game. Never promote them
@@ -234,14 +252,23 @@ export class Game {
         p.ready = action.ready
         break
       case 'settings': {
-        check(admin && lobby, 'forbidden')
-        const s = configure(this.settings, action.settings)
+        check(admin && lobby && !this.inTournament, 'forbidden')
+        const s = configure({ ...defaults, ...this.settings, ...this.manual }, action.settings)
         check(s.maxPlayers >= this.members.length &&
           (s.spectators || this.players.size === this.members.length), 'badSettings')
         if (s.target !== this.settings.target && this.members.some(m => m.wins >= s.target)) {
           for (const m of this.members) m.wins = 0
         }
+        if (s.streaks !== !!this.settings.streaks) for (const m of this.members) m.streak = 0
+        const previous = this.settings
         this.settings = s
+        this.manual = s.surprise ? { length: s.length, difficulty: s.difficulty, pool: s.pool } : null
+        if (s.surprise) {
+          if (previous.surprise) {
+            const { pool, difficulty, length } = previous
+            Object.assign(s, { pool, difficulty, length })
+          } else this.rollSurprise()
+        }
         if (!s.auto && !this.players.get(this.chosen)?.online) this.chosen = this.host
         break
       }
@@ -255,14 +282,20 @@ export class Game {
         this.leave(action.id)
         return
       case 'dealer':
-        check(admin && lobby, 'forbidden')
+        check(admin && lobby && !this.inTournament, 'forbidden')
         check(this.members.some(m => m.id === action.id && m.online), 'notFound')
         this.chosen = action.id
         this.settings.auto = false
         break
+      case 'cancelTournament':
+        check(lobby && id === this.host && this.inTournament, 'forbidden')
+        this.tournament = null
+        this.settings.tournament = false
+        break
       case 'start': {
         check(lobby && id === (this.dealer || this.host), 'forbidden')
         check(this.available.length, 'notEnough')
+        if (this.settings.tournament) check(this.members.every(m => m.online), 'tournamentOffline')
         if (this.settings.auto || action.secret === undefined || action.secret === '') {
           this.secret = generate(this.settings)
         } else {
@@ -270,6 +303,15 @@ export class Game {
           this.secret = normalize(action.secret)
         }
         this.choices = gameChoices(this.settings, this.secret)
+        if (this.settings.tournament && !this.inTournament) {
+          const ids = this.members.map(p => p.id)
+          const offset = ids.indexOf(this.dealer)
+          const roster = [...ids.slice(offset), ...ids.slice(0, offset)]
+          this.tournament = {
+            roster, total: ids.length, index: 1, scores: Object.fromEntries(ids.map(id => [id, 0])),
+            leaders: [], finished: false, cancelled: false, replay: false
+          }
+        }
         this.phase = 'playing'
         this.countingDown = this.countdownMs > 0
         this.startedAt = now + this.countdownMs
@@ -303,7 +345,17 @@ export class Game {
         break
       case 'again':
         check(admin && this.phase === 'ended', 'forbidden')
-        this.rotate()
+        if (this.inTournament) {
+          const tour = this.tournament
+          if (!tour.replay) tour.index++
+          tour.replay = false
+          this.chosen = tour.roster[tour.index - 1]
+        } else {
+          this.rotate()
+          if (this.tournament?.cancelled) this.settings.tournament = false
+          this.tournament = null
+        }
+        if (this.settings.surprise) this.rollSurprise()
         if (this.champions.length) for (const m of this.members) m.wins = 0
         this.game++
         this.resetGame()
@@ -312,6 +364,14 @@ export class Game {
         throw new Error('invalid')
     }
     this.version++
+  }
+
+  rollSurprise() {
+    const pick = values => values[randomIndex(values.length)]
+    this.settings = {
+      ...this.settings, length: 3 + randomIndex(4),
+      pool: pick(Object.keys(pools)), difficulty: pick(choices.difficulty)
+    }
   }
 
   rotate() {
@@ -349,7 +409,7 @@ export class Game {
     }
     if (s.mode === 'round') return this.sync(now)
     this.reveal()
-    if (this.winners.length || this.competitors.every(m => this.exhausted(m))) this.finish(now)
+    if (this.winners.length || this.competitors.every(m => this.exhausted(m))) this.finish(now, true)
     else if (s.mode === 'turn') this.advance(now)
   }
 
@@ -363,12 +423,32 @@ export class Game {
     }
   }
 
-  finish(now) {
+  finish(now, limitReached = false) {
     this.reveal()
+    // Ending manually or removing a player never earns a defensive win.
+    const contested = this.competitors.some(p => p.played)
+    this.dealerWin = !!(this.settings.dealerChallenge && this.dealer && !this.winners.length &&
+      limitReached && contested && !this.tournament?.cancelled)
+    if (this.dealerWin) this.winners.push(this.dealer)
+    if (this.inTournament) {
+      const tour = this.tournament
+      tour.replay = !this.winners.length && (!limitReached || !contested)
+      for (const id of this.winners) tour.scores[id]++
+      if (!tour.replay && tour.index === tour.total) {
+        tour.finished = true
+        const high = Math.max(...Object.values(tour.scores))
+        if (high) tour.leaders = tour.roster.filter(id => tour.scores[id] === high)
+      }
+    }
     // Commit the session aggregates only once the game has ended. A pending
     // round winner's solve time stops at submission, before any reveal delay.
+    const replay = this.tournament?.replay
+    if (!replay && this.settings.dealerChallenge && this.dealer && contested) {
+      const dealer = this.players.get(this.dealer)
+      dealer.defenses = (dealer.defenses || 0) + 1
+    }
     for (const p of this.competitors) {
-      if (!p.played) continue
+      if (!p.played || replay) continue
       p.games++
       p.totalGuesses += p.history.length
       const last = p.history.at(-1)
@@ -377,7 +457,29 @@ export class Game {
     for (const id of this.winners) {
       const p = this.players.get(id)
       p.points++
-      if (++p.wins >= this.settings.target) this.champions.push(id)
+      if (!this.tournament && ++p.wins >= this.settings.target) this.champions.push(id)
+    }
+    if (this.winners.length || limitReached) {
+      for (const p of this.members) {
+        if (p.id === this.dealer ? !this.settings.dealerChallenge : !p.played) continue
+        const won = this.winners.includes(p.id)
+        if (this.settings.streaks) {
+          p.streak = won ? (p.streak || 0) + 1 : 0
+          p.bestStreak = Math.max(p.bestStreak || 0, p.streak)
+        }
+        if (!won || !this.settings.achievements) continue
+        const award = badge => {
+          p.badges ??= []
+          if (!p.badges.includes(badge)) p.badges.push(badge)
+          this.awards.push({ id: p.id, badge })
+        }
+        if (p.id === this.dealer) award('vault')
+        else {
+          if (p.history.length === 1) award('lucky')
+          if (p.history.at(-1).elapsed < 10000) award('speed')
+          if (this.limit > 1 && p.history.length === this.limit) award('comeback')
+        }
+      }
     }
     if (this.phase !== 'paused') this.stoppedAt = now
     this.phase = 'ended'
@@ -394,7 +496,7 @@ export class Game {
 
   newRound(now) {
     this.reveal()
-    if (this.winners.length || this.competitors.every(p => this.exhausted(p))) return this.finish(now)
+    if (this.winners.length || this.competitors.every(p => this.exhausted(p))) return this.finish(now, true)
     this.round++
     this.startClock(now)
   }
@@ -453,7 +555,7 @@ export class Game {
         this.version++
       }
     }
-    if (this.phase === 'lobby' && absent(this.dealer) && this.players.get(this.host)?.online) {
+    if (!this.inTournament && this.phase === 'lobby' && absent(this.dealer) && this.players.get(this.host)?.online) {
       this.chosen = this.host
       this.version++
     }
@@ -464,7 +566,7 @@ export class Game {
         this.version++
       }
       if (this.gameEnd && now >= this.gameEnd) {
-        this.finish(this.gameEnd)
+        this.finish(this.gameEnd, true)
         this.version++
       } else if (this.roundEnd && now >= this.roundEnd) {
         if (this.settings.mode === 'turn') this.advance(now)
@@ -492,9 +594,13 @@ export class Game {
     const sorted = this.competitors.filter(p => !ended || p.played).sort((a, b) =>
       compare(a, b) || (a.history.at(-1)?.order || 0) - (b.history.at(-1)?.order || 0))
     const ranks = new Map(), podium = []
+    if (this.dealerWin && this.dealer) {
+      ranks.set(this.dealer, 1)
+      podium.push(this.dealer)
+    }
     let place = 0
     sorted.forEach((p, index) => {
-      if (!index || compare(p, sorted[index - 1])) place = index + 1
+      if (!index || compare(p, sorted[index - 1])) place = index + 1 + Number(!!this.dealerWin)
       ranks.set(p.id, place)
       if (ended && place <= 3 && p.history.length) podium.push(p.id)
     })
@@ -518,7 +624,11 @@ export class Game {
       return {
         id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
-        games: p.games, averageGuesses: p.games ? p.totalGuesses / p.games : null, fastestSolve: p.fastestSolve,
+        streak: this.settings.streaks ? p.streak || 0 : 0,
+        bestStreak: this.settings.streaks ? p.bestStreak || 0 : 0,
+        badges: this.settings.achievements ? [...(p.badges || [])] : [],
+        games: p.games + (p.defenses || 0),
+        averageGuesses: p.games ? p.totalGuesses / p.games : null, fastestSolve: p.fastestSolve,
         attempts: visible ? p.history.length + Number(!!p.pending) : null,
         best: visible ? p.best : null,
         latest: visible ? p.history.at(-1)?.score ?? null : null,
@@ -531,6 +641,9 @@ export class Game {
     })
     return {
       me: id, host: this.host, dealer: this.dealer, phase: this.phase,
+      tournament: this.tournament ? structuredClone(this.tournament) : null,
+      dealerWin: !!this.dealerWin, awards: ended ? structuredClone(this.awards || []) : [],
+      manual: this.manual ? { ...this.manual } : null,
       settings: { ...this.settings }, countingDown: this.countingDown,
       choices: this.countingDown ? '' : this.choices, locked: this.locked, now,
       reaction: this.reaction && now - this.reaction.at < reactionLifetime ? { ...this.reaction } : null,

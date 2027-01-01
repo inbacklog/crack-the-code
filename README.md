@@ -9,7 +9,7 @@ One player sets a secret. Everyone else races to find its order. On **Easy**, th
 1. Create a room with a nickname and choose one of 20 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. Choose the alphabet, length, number of wins needed and how the dealer changes. For a quick first game, try four digits and free-for-all.
 3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
-4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over.
+4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
 **Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 20 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
@@ -18,6 +18,22 @@ One player sets a secret. Everyone else races to find its order. On **Easy**, th
 Στείλε μια αντίδραση με emoji κατά την παρτίδα ή στο βάθρο. Τα **Στατιστικά παρέας** κρατούν τις νίκες, τον μέσο όρο προσπαθειών και την ταχύτερη λύση στο ίδιο δωμάτιο. Αν χαθεί η σύνδεση, κράτησε ανοιχτή την ίδια καρτέλα για να επιστρέψεις στη θέση σου.
 
 Η **Επανάληψη χαρακτήρων** στις ρυθμίσεις ισχύει και για τον dealer και για τους παίκτες. Όταν την κλείσεις, κάθε πλήκτρο κλειδώνει μετά τη χρήση και ξεκλειδώνει με τη διαγραφή. Η «Επανάληψη ίδιου κωδικού» αφορά την υποβολή μιας ολόκληρης προηγούμενης προσπάθειας.
+
+Στις **Ρυθμίσεις παιχνιδιού** επίλεξε **Παρέα**, **Σπριντ** ή **Τουρνουά** και πάτα **Αποθήκευση**. Στο τουρνουά κάθε παίκτης γίνεται dealer μία φορά. Για να μπορεί να πάρει πόντο και ο dealer αν κανείς δεν βρει τη λύση, άνοιξε την **Πρόκληση για τον dealer** και διάλεξε χρόνο ή όριο προσπαθειών. Προαιρετικά ενεργοποίησε γύρους έκπληξη, επιτεύγματα και σερί νικών.
+
+Κατά την παρτίδα, πάτα **Σημειώσεις μου** και διάλεξε θέση για να σημειώσεις πιθανούς χαρακτήρες. Στο τέλος πάτα **Κοινοποίηση αποτελεσμάτων** για προεπισκόπηση, αποθήκευση ή αποστολή της εικόνας μέσω της συσκευής σου.
+
+## Optional ways to play
+
+The default remains Easy with scores visible and other players’ guesses hidden. Choose a preset at the top of **Game settings**, adjust the rules and save. **Easy party** starts with four digits and a human dealer. **Speed race** gives everyone 60 seconds with a computer dealer. **Tournament** uses rounds and one deal per player. Each preset starts on Easy and keeps the room's visibility and repeat rule.
+
+- **Tournament** locks the roster and rules at the first start. Each participant deals once, in seat order, starting with the chosen dealer. Only tournament points decide the result. Tied high scorers share the title. No title is awarded at zero points. Spectators can still watch if enabled. Everyone must be online before each game. A temporary disconnect preserves the seat. A permanent departure or removal cancels the tournament. The host can stop it between games. Room points carry over.
+- **Dealer Challenge** awards the human dealer a point if nobody cracks the code before the game timer expires or everyone uses all attempts. The default limit is two minutes if no limit is set. A correct sealed guess takes precedence. Manual stops give the dealer no point. In a tournament an unfinished deal with no winner is replayed.
+- **Surprise round** selects the difficulty, length (3–6) and alphabet (digits, English, Greek or English plus digits) for each game. A human dealer can still enter the secret. Turning surprise off restores the manual selections.
+- **Achievements** include Lucky Shot for a first-try win, Speed Demon for solving in under ten seconds, Comeback King for winning on the last of at least two attempts and Vault Keeper for a Dealer Challenge win.
+- **Win streaks** appear beside the nickname at two or more consecutive wins. Ordinary dealer turns are skipped. The best streak and collected titles appear in session stats.
+- **My notes** stores possible characters for each position in tab memory only. Each player gets a separate scratchpad in Pass & Play. Refreshing, leaving or starting another game clears notes.
+- **Share results** generates a PNG on the device. It includes nicknames, avatars and standings. The secret, room link, room code, guesses and notes are excluded. Save the image or use the system share sheet on supported devices. Nothing is sent automatically.
 
 ## Rules
 
@@ -103,7 +119,7 @@ The restart test uses real Deno processes with a local Redis protocol fixture. T
 
 For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `EXTENDED=1` for a full disconnect and recovery, a fourth tablet profile and three more games covering all difficulty levels. Set `BASE_URL` to test a hosted copy.
 
-Run `node tests/offline.mjs` to check a Greek mobile game after an offline refresh. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. For this last test use a server URL, not a static Pages URL.
+Run `node tests/offline.mjs` to check a Greek mobile game, private notes and local image export after an offline refresh. Run `node tests/party.mjs` for the tournament and optional rules. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. This last test requires a server URL instead of a static Pages URL.
 
 ## Credits
 

@@ -309,7 +309,7 @@ async function serve(request, info) {
     return response;
   }
   const file = url.pathname.slice(1) || 'index.html';
-  if (files.has(file) || /^assets\/[\w.-]+\.(?:webp|png|woff2|svg|js)$/.test(file)) {
+  if (files.has(file) || /^assets\/[\w.-]+\.(?:webp|png|woff2|svg|js|css)$/.test(file)) {
     try {
       const data = await Deno.readFile(new URL(file, import.meta.url));
       return new Response(data, { headers: {

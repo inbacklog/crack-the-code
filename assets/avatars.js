@@ -1,5 +1,6 @@
 // All geometry and colors are local constants. No SVG IDs, so a face can be
 // shown in the player list, history and avatar picker at the same time.
+export const avatarEmoji = ['🦊', '🐼', '🐯', '🐸', '🦝', '🐙', '🐵', '🦁', '🐨', '🐧', '🐺', '🐱']
 export const avatarNames = [
   ['Bandit bunny', 'Λαγός ληστής'],
   ['Pirate shark', 'Καρχαρίας πειρατής'],
@@ -107,5 +108,11 @@ const faces = portraits.map(([base, shade, art]) =>
   </svg>`)
 
 export function avatarArt(index) {
-  return Number.isInteger(index) ? faces[index - 12] ?? '' : ''
+  return Number.isInteger(index) ? faces[index - avatarEmoji.length] ?? '' : ''
+}
+
+export function avatarIndex(name, choice) {
+  const count = avatarEmoji.length + faces.length
+  if (Number.isInteger(choice) && choice >= 0 && choice < count) return choice
+  return Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0) % count
 }
