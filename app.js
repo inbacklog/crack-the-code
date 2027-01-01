@@ -3,6 +3,9 @@ import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avata
 import { openNotes, clearNotes } from './assets/notes.js'
 import { resultsImage, nightImage } from './assets/results.js'
 import { leaders, nightRows, funAwards, announcement } from './assets/night.js'
+import { clearChampions, readChampions, rememberChampions } from './assets/champions.js'
+import { randomName, randomFace, revealFace, emojiParty } from './assets/fun.js'
+import { unlockVault } from './assets/vault-sound.js'
 import { openGuide } from './assets/guide.js'
 import { openInstall } from './assets/install.js'
 import { createChat } from './assets/chat.js'
@@ -82,6 +85,7 @@ function feedback(win = false) {
   try {
     ctx ??= new AudioContext()
     ctx.resume().catch(() => {})
+    if (win && !view?.dealerWin) return unlockVault(ctx)
     const o = ctx.createOscillator(), g = ctx.createGain(), now = ctx.currentTime
     o.frequency.setValueAtTime(win ? 420 : 620, now)
     o.frequency.exponentialRampToValueAtTime(win ? 1650 : 280, now + (win ? .33 : .055))
@@ -192,6 +196,7 @@ function top() {
 }
 const practiceTitle = () => t('Practice game', 'Εξάσκηση')
 const collectionTitle = () => t('Achievements', 'Επιτεύγματα')
+const championsTitle = () => t('Game nights', 'Ιστορικό βραδιών')
 const installTitle = () => t('Add to home screen', 'Προσθήκη στην αρχική οθόνη')
 
 function help(practice = false) {
@@ -278,6 +283,29 @@ async function toggleAlerts() {
   save('turnAlerts', systemAlerts ? 'on' : 'off')
   if (dialog.open && dialog.querySelector('[data-act=turn-alerts]')) preferences()
 }
+function showChampions() {
+  const entries = readChampions()
+  const dates = new Intl.DateTimeFormat(t('en-GB', 'el-GR'), { dateStyle: 'medium', timeStyle: 'short' })
+  const caption = t(
+    'The last 20 series and tournament winners are saved only in this browser.',
+    'Οι νικητές των 20 τελευταίων σειρών και τουρνουά αποθηκεύονται μόνο σε αυτόν τον browser.',
+  )
+  const records = entries.map(({ date, winners, score, type }) => {
+    const tour = type === 'tournament'
+    const units = tour
+      ? score === 1 ? t('point', 'πόντος') : t('points', 'πόντοι')
+      : score === 1 ? t('win', 'νίκη') : t('wins', 'νίκες')
+    return `<article class="champion-record">
+      <header><span>${tour ? t('Tournament', 'Τουρνουά') : t('Series', 'Σειρά')} · ${score} ${units}</span>
+      <time>${esc(dates.format(date))}</time></header>
+      ${winners.map(p => `<div>${avatar(p.name, p.avatar)}<bdi>${esc(p.name)}</bdi>${icon('cup', 20)}</div>`).join('')}
+    </article>`
+  }).join('')
+  modal(championsTitle(), `<p class="tiny">${caption}</p>${entries.length
+    ? records + btn('clear-champions', t('Clear history', 'Διαγραφή ιστορικού'), 'plain')
+    : `<div class="champions-empty">${icon('cup', 40)}<p>${t('Finish a series or a tournament with friends to see your first champions here.', 'Παίξε μια σειρά ή ένα τουρνουά με την παρέα σου για να δεις εδώ τους πρώτους νικητές.')}</p></div>`
+  }`)
+}
 function home() {
   const name = `<label class="nick" for="nick">${nameTitle()}</label>
     <div class="name-field">${
@@ -306,7 +334,8 @@ function home() {
           esc(n)
         }" maxlength="20" placeholder="${t('Player', 'Παίκτης')} ${i + 1}" aria-label="${
           t('Player', 'Παίκτης')
-        } ${i + 1}">${i > 1 ? tool('remove', 'close', t('Remove', 'Αφαίρεση'), `data-value="${i}"`) : ''}</div>`
+        } ${i + 1}">${tool('shuffle-local', 'dice', t('Random name', 'Τυχαίο όνομα') + ' ' + (i + 1), `data-value="${i}"`)}
+        ${i > 1 ? tool('remove', 'close', t('Remove', 'Αφαίρεση'), `data-value="${i}"`) : ''}</div>`
       ).join('')
     }</div>
     ${localNames.length < 32 ? btn('add', icon('plus') + t('Add player', 'Προσθήκη παίκτη'), 'plain') : ''}
@@ -329,6 +358,7 @@ function home() {
     <div class="game-links">
       ${btn('practice', icon('play',17) + practiceTitle(), 'plain')}
       ${btn('collection', icon('medal',18) + collectionTitle(), 'plain')}
+      ${btn('champions', icon('cup',17) + t('Nights', 'Βραδιές'), 'plain', title(championsTitle()))}
     </div>`}
   return `<section class="home ${screen}"><div class="hero"><img src="assets/heist.webp" alt="Crack the Code" width="1254" height="1254" fetchpriority="high"></div><div class="menu">${body}</div></section>`
 }
@@ -337,14 +367,15 @@ function chooseAvatar(id) {
   const who = id && byId(id)
   modal(
     t('Choose avatar', 'Διάλεξε avatar'),
-    `<div class="faces">${
+    `${btn('mystery', icon('dice', 21) + t('Mystery avatar', 'Avatar έκπληξη') + icon('spark', 19), 'mystery-btn', `data-id="${esc(id)}"`)}
+    <div class="faces">${
       faces.map((_, i) => (i + artStart) % faces.length).map((i) =>
         btn(
           'face',
           avatar('', i),
           'avatar-btn',
           `data-value="${i}" data-id="${esc(id)}" ${title(i < artStart ? faces[i] : t(...faces[i]))} aria-pressed="${
-            i === (who?.avatar ?? face)
+            i === (who ? avatarIndex(who.name, who.avatar) : face)
           }"`,
         )
       ).join('')
@@ -983,9 +1014,13 @@ function reactionStrip() {
   }</div>`
 }
 
-function showReaction({ id, emoji }) {
+function showReaction({ id, emoji, party }) {
   const player = byId(id)
   if (!player) return
+  if (party?.length === 3) {
+    $('#bursts')?.remove()
+    return emojiParty(party, t)
+  }
   let tray = $('#bursts')
   if (!tray) {
     tray = document.createElement('div')
@@ -1047,6 +1082,9 @@ function roundProgress() {
 function playing() {
   const p = me(), s = view.settings
   if (view.countingDown) return countdown()
+  const scored = p.latest != null && !p.submitted && p.id !== view.dealer && !p.spectator
+  const near = scored && p.latest === s.length - 1 && view.phase === 'playing'
+  const almost = '🤏 ' + t('So close!', 'Παραλίγο!')
   const round = ['round', 'turn'].includes(s.mode) ? ` · ${t('Round', 'Γύρος')} ${view.round}` : ''
   let body
   if (view.phase === 'paused') body = `<h2>${t('Game paused', 'Η παρτίδα είναι σε παύση')}</h2>`
@@ -1060,6 +1098,7 @@ function playing() {
     <p>${
       p.submitted
         ? t('Results after everyone plays.', 'Αποτελέσματα όταν παίξουν όλοι.')
+        : near ? `<strong class="near-miss">${almost}</strong>`
         : t('Characters in the right spot', 'Χαρακτήρες στη σωστή θέση')
     }</p>
     ${primary('pass', t('Hide & pass', 'Απόκρυψη και αλλαγή'), 'phone')}`
@@ -1081,8 +1120,8 @@ function playing() {
     <div class="play-detail">${solo() ? soloTitle() : label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}
       ${s.dealerChallenge ? ' · ' + t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer') : ''}</div>
       ${timers()}${
-    p.latest != null && !local && !p.submitted
-      ? `<div class="last-score">${t('Last guess', 'Τελευταία προσπάθεια')} <strong>${
+    scored && !pass?.done
+      ? `<div class="last-score${near ? ' near-miss' : ''}">${near ? almost : t('Last guess', 'Τελευταία προσπάθεια')} <strong>${
         ratio(p.latest)
       }</strong></div>`
       : ''
@@ -1200,6 +1239,7 @@ function receive(next) {
   if (first || editorChanged || view.game !== next.game ||
       (phaseChange && !['paused','playing'].includes(next.phase))) drafts.clear()
   view = next
+  if (phaseChange && next.phase === 'ended' && !solo()) rememberChampions(next)
   topIds = new Set(solo() ? [] : leaders(view.players).map(p => p.id))
   if (!drafts.has(next.me)) drafts.set(next.me, new Draft(next.settings.length, next.settings.repeats))
   draft = drafts.get(next.me)
@@ -1228,11 +1268,14 @@ function receive(next) {
     if (me().avatar == null) net.send({ type: 'avatar', avatar: face })
   }
   render()
-  if (phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
+  if (!first && phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
 }
 function status(s) {
   chat.status(s)
   if (s === 'closed') {
+    $('#bursts')?.remove()
+    $('.emoji-party')?.remove()
+    $('.mystery-reveal')?.remove()
     clearNotes()
     view = null
     secretSetup = false
@@ -1367,6 +1410,7 @@ function preferences() {
       : Notification.permission === 'denied' ? t('To get system alerts, allow notifications in your browser settings.', 'Για ειδοποιήσεις συστήματος, δώσε άδεια από τις ρυθμίσεις του browser.')
       : t('Get notified when it’s your turn online. Keep the game tab open and connected.', 'Λάβε ειδοποίηση όταν έρθει η σειρά σου online. Κράτησε ανοιχτή και συνδεδεμένη την καρτέλα του παιχνιδιού.')}</p>
     ${btn('collection',icon('medal') + collectionTitle(),'big navy')}
+    ${btn('champions', icon('cup') + championsTitle(), 'big navy')}
     ${btn('install', icon('install') + installTitle(), 'big navy')}
     ${btn('language', icon('globe') + t('Ελληνικά', 'English'), 'big navy')}`,
     'preferences',
@@ -1415,7 +1459,6 @@ function submitCode() {
   else send({ type: 'guess', guess: draft.code })
 }
 function leave() {
-  $('#bursts')?.remove()
   nextReaction = 0
   screen = 'home'
   room = ''
@@ -1526,6 +1569,16 @@ document.addEventListener('click', async (e) => {
     case 'collection':
       showCollection()
       break
+    case 'champions':
+      showChampions()
+      break
+    case 'clear-champions':
+      confirmAction('erase-champions', t('Clear game nights from this browser?', 'Να διαγραφεί το ιστορικό βραδιών από αυτόν τον browser;'))
+      break
+    case 'erase-champions':
+      if (clearChampions()) showChampions()
+      else toast(t('Unable to clear history.', 'Η διαγραφή ιστορικού απέτυχε.'))
+      break
     case 'install':
       modal(installTitle(), '<div id="install"></div>')
       openInstall($('#install'),t)
@@ -1534,28 +1587,32 @@ document.addEventListener('click', async (e) => {
       dismiss()
       break
     case 'shuffle':
-      nick = t(['Rocket', 'Shadow', 'Pixel', 'Luna', 'Nova', 'Pepper'], [
-        'Σπίθα',
-        'Σκιά',
-        'Αστέρι',
-        'Λούνα',
-        'Νόβα',
-        'Φλόγα',
-      ])[Math.floor(Math.random() * 6)] + Math.floor(10 + Math.random() * 90)
+      nick = randomName(t, [nick])
       $('#nick').value = nick
+      break
+    case 'shuffle-local':
+      localNames[value] = randomName(t, localNames)
+      $(`[data-person="${value}"]`).value = localNames[value]
       break
     case 'avatar':
       chooseAvatar(value)
       break
-    case 'face':
+    case 'mystery':
+    case 'face': {
+      const who = id && byId(id)
+      const current = who ? avatarIndex(who.name, who.avatar) : face
+      const choice = act === 'mystery' ? randomFace(faces.length, current) : Number(value)
       if (!local || id === view.host) {
-        face = Number(value)
+        face = choice
         save('avatar', String(face))
       }
       dismiss()
-      if (view) send({ type: 'avatar', id, avatar: Number(value) })
+      if (view) send({ type: 'avatar', id, avatar: choice })
       else render()
+      if (act === 'mystery') revealFace(avatar('', choice),
+        choice < artStart ? t('Surprise!', 'Έκπληξη!') : t(...faces[choice]))
       break
+    }
     case 'create':
     case 'connect':
       enter(act)

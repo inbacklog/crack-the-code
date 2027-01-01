@@ -379,6 +379,87 @@ test('reactions are allowlisted, per-seat throttled, temporary and open to spect
   assert.equal(g.view('D').reaction, null)
 })
 
+test('Emoji Party uses distinct seats in receipt order and sends only the three emoji', t => {
+  const advance = fakeClock(t)
+  const g = go({visibility:'private'})
+  g.join('S', 'Watcher', true)
+  const react = (id, emoji) => g.act(id, {type:'react', emoji, party:['spoofed']})
+  react('B', '🔥')
+  advance(2000)
+  react('S', '🎉')
+  react('B', '👏')
+  assert.deepEqual(g.view('D').reaction, {id:'B', emoji:'👏', at:Date.now()})
+  rejects(() => react('B','😄'), 'cooldown')
+  react('A', '🤝')
+  const party = {id:'A', emoji:'🤝', at:Date.now(), party:['🎉', '👏', '🤝']}
+  for (const id of ['A','B','D','S']) {
+    const v = g.view(id)
+    assert.deepEqual(v.reaction, party)
+    assert.ok(v.players.every(p => !('partyReaction' in p)))
+    assert.ok(!('nextPartyAt' in v))
+    v.reaction.party[0] = 'changed'
+  }
+  assert.equal(g.view('S').secret,null)
+  assert.deepEqual(restore(g).view('B').reaction, party)
+  react('D', '🤯')
+  assert.deepEqual(g.view('S').reaction, {id:'D', emoji:'🤯', at:Date.now()})
+})
+
+test('Emoji Party survives snapshots, limits bursts, and resets on the next game', t => {
+  const advance = fakeClock(t)
+  let g = go()
+  const react = id => g.act(id, {type:'react', emoji:'👏'})
+  const group = () => {
+    for (const id of ['D','B','A']) react(id)
+    return g.view('A').reaction.party
+  }
+  const emojis = ['👏','👏','👏']
+  assert.deepEqual(group(), emojis)
+  g = restore(g)
+  advance(5500)
+  assert.equal(group(), undefined)
+  advance(2499)
+  react('D')
+  assert.equal(g.view('A').reaction.party, undefined)
+  advance(1)
+  react('B')
+  assert.deepEqual(g.view('A').reaction.party, emojis)
+  g.act('D', {type:'end'})
+  g.act('D', {type:'again'})
+  assert.equal(g.view('D').reaction, null)
+  g.act(g.dealer, {type:'start', secret:'5832'})
+  react('A')
+  assert.equal(g.view('A').reaction.party, undefined)
+  advance(2501)
+  assert.deepEqual(group(), emojis)
+})
+
+test('Emoji Party ignores stale, offline and removed seats in a legacy room', t => {
+  const advance = fakeClock(t)
+  const old = go()
+  delete old.nextPartyAt
+  for (const player of old.players.values()) delete player.partyReaction
+  let g = restore(old)
+  g.join('S', 'Watcher', true)
+  const react = id => g.act(id, {type:'react', emoji:'🔥'})
+  react('A')
+  advance(2501)
+  react('B')
+  react('D')
+  assert.equal(g.view('S').reaction.party, undefined)
+  g.disconnect('B')
+  react('S')
+  assert.equal(g.view('A').reaction.party, undefined)
+  g.leave('S')
+  g.reconnect('B')
+  react('A')
+  assert.equal(g.view('D').reaction.party, undefined)
+  advance(2000)
+  g = restore(g)
+  react('B')
+  assert.deepEqual(g.view('A').reaction.party, ['🔥','🔥','🔥'])
+})
+
 test('a human dealer needs someone online to play', () => {
   const g = create({}, ['D'])
   rejects(() => g.act('D', { type: 'start' }), 'notEnough')

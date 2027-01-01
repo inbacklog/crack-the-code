@@ -12,6 +12,7 @@ export const defaults = Object.freeze({
 export const reactions = Object.freeze(['👏', '🔥', '🎉', '😄', '🤯', '🤝'])
 const reactionCooldown = 2000
 const reactionLifetime = 2500
+const partyCooldown = 8000
 const extraKeys = { easy: 0, medium: 2, hard: 5 }
 const numbers = '0123456789'
 const english = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -119,13 +120,13 @@ function resetPlayer(p) {
   p.nextGuess = 0
   p.played = false
   p.rematchVote = false
+  p.partyReaction = null
 }
 
 export class Game {
   constructor({ countdownMs = 0 } = {}) {
     check(Number.isSafeInteger(countdownMs) && countdownMs >= 0)
     this.countdownMs = countdownMs
-    this.reaction = null
     this.settings = { ...defaults }
     this.players = new Map()
     this.sequence = 0
@@ -138,6 +139,8 @@ export class Game {
   }
 
   resetGame() {
+    this.reaction = null
+    this.nextPartyAt = 0
     this.phase = 'lobby'
     this.rematch = false
     this.countingDown = false
@@ -203,6 +206,7 @@ export class Game {
     const p = this.players.get(id)
     if (!p?.online) return
     p.online = p.ready = false
+    p.partyReaction = null
     p.offlineAt = Date.now()
     this.sync(p.offlineAt)
     this.version++
@@ -245,12 +249,26 @@ export class Game {
     const lobby = this.phase === 'lobby'
     const now = Date.now()
     switch (action.type) {
-      case 'react':
+      case 'react': {
         check(reactions.includes(action.emoji))
         check(p.lastReactionAt === null || now - p.lastReactionAt >= reactionCooldown, 'cooldown')
         p.lastReactionAt = now
         this.reaction = { id, emoji: action.emoji, at: now }
+        // Keep one emoji per seat. The room version breaks timestamp ties,
+        // even after a snapshot restore. Only the three symbols go on the wire.
+        p.partyReaction = { emoji: action.emoji, order: this.version }
+        if (now >= (this.nextPartyAt ?? 0)) {
+          const recent = [...this.players.values()]
+            .filter(m => m.online && m.partyReaction && now - m.lastReactionAt <= reactionLifetime)
+            .map(m => m.partyReaction)
+          if (recent.length >= 3) {
+            recent.sort((a, b) => a.order - b.order)
+            this.reaction.party = recent.slice(-3).map(r => r.emoji)
+            this.nextPartyAt = now + partyCooldown
+          }
+        }
         break
+      }
       case 'avatar':
         check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 28)
         p.avatar = action.avatar
@@ -696,7 +714,7 @@ export class Game {
       manual: this.manual ? { ...this.manual } : null,
       settings: { ...this.settings }, countingDown: this.countingDown,
       choices: this.countingDown ? '' : this.choices, locked: this.locked, now,
-      reaction: this.reaction && now - this.reaction.at < reactionLifetime ? { ...this.reaction } : null,
+      reaction: this.reaction && now - this.reaction.at < reactionLifetime ? structuredClone(this.reaction) : null,
       podium, roundProgress,
       startedAt: this.startedAt + extra,
       elapsed: this.phase === 'lobby' ? 0 : Math.max(0, (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt),

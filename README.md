@@ -10,7 +10,7 @@ Open **How to play** for illustrated examples, or try **Practice game** on the h
 
 For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
 
-1. Create a room with a nickname and choose one of 28 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+1. Pick a nickname or tap the dice for a suggestion like **Agent Feta**. Tap your portrait to pick one of 28 avatars or let the mystery button reveal one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
 3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
@@ -25,7 +25,11 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 
 Πάτα το συννεφάκι πάνω αριστερά για να ανοίξεις ή να κλείσεις τη **Συνομιλία δωματίου**. Ο κόκκινος αριθμός δείχνει τα αδιάβαστα μηνύματα. Τα μηνύματα τα βλέπουν όλοι όσοι είναι συνδεδεμένοι στο ίδιο δωμάτιο, μαζί και οι θεατές. Με την έξοδο ή ανανέωση καθαρίζει η δική σου συνομιλία.
 
-Στείλε μια αντίδραση με emoji κατά την παρτίδα ή στο βάθρο. Τα **Στατιστικά παρέας** κρατούν τις νίκες, τον μέσο όρο προσπαθειών και την ταχύτερη λύση στο ίδιο δωμάτιο. Αν χαθεί η σύνδεση, κράτησε ανοιχτή την ίδια καρτέλα για να επιστρέψεις στη θέση σου.
+Πάτα το ζάρι δίπλα στο ψευδώνυμο για ένα τυχαίο όνομα όπως «Πράκτορας Φέτα». Πάτα την εικόνα σου και επίλεξε **Avatar έκπληξη** για να διαλέξει το παιχνίδι για σένα.
+
+Αν τρία διαφορετικά άτομα στείλουν αντιδράσεις μέσα σε 2,5 δευτερόλεπτα, ξεκινά το **Πάρτι emoji**. Όταν σου λείπει μία σωστή θέση, π.χ. με **3/4**, το «Παραλίγο!» εμφανίζεται μόνο σε εσένα μετά την αποκάλυψη του σκορ. Η θέση παραμένει μυστική. Στις **Προτιμήσεις** ενεργοποίησε τα **Ηχητικά εφέ** για να ακούσεις το χρηματοκιβώτιο να ξεκλειδώνει όταν βρεθεί ο κωδικός.
+
+Τα **Στατιστικά παρέας** κρατούν τις νίκες, τον μέσο όρο προσπαθειών και την ταχύτερη λύση στο ίδιο δωμάτιο. Αν χαθεί η σύνδεση, κράτησε ανοιχτή την ίδια καρτέλα για να επιστρέψεις στη θέση σου.
 
 Η **Επανάληψη χαρακτήρων** στις ρυθμίσεις ισχύει και για τον dealer και για τους παίκτες. Όταν την κλείσεις, κάθε πλήκτρο κλειδώνει μετά τη χρήση και ξεκλειδώνει με τη διαγραφή. Η «Επανάληψη ίδιου κωδικού» αφορά την υποβολή μιας ολόκληρης προηγούμενης προσπάθειας.
 
@@ -43,6 +47,8 @@ For a solo puzzle, select **Solo**, choose a category and press **Start game**. 
 
 Για ψηφοφορία online πάτα **Θέλω ρεβάνς**. Η **Αναίρεση** αφαιρεί την ψήφο σου. Ακόμη κι αν όλοι ψηφίσουν ναι, ο οικοδεσπότης ή ο dealer αποφασίζει πότε θα πατήσει **Ξεκίνα ρεβάνς**.
 
+Άνοιξε τις **Βραδιές** στην αρχική οθόνη ή τις **Προτιμήσεις → Ιστορικό βραδιών** για να δεις τους νικητές των 20 τελευταίων ολοκληρωμένων σειρών και τουρνουά στα οποία συμμετείχες. Σε ισοπαλία εμφανίζονται όλοι οι νικητές. Το ιστορικό μένει στον συγκεκριμένο browser και κρατά μόνο ημερομηνία, είδος αγώνα, σκορ, ψευδώνυμα και avatar νικητών. Δεν περιλαμβάνει κωδικούς, προσπάθειες ή μηνύματα. Μπορείς να το διαγράψεις από την ίδια οθόνη.
+
 ## Player of the night
 
 The crown follows the highest positive room point total across all series and tournaments. Tied players share it. The house identifies the host. A short announcement calls out ties and players one win away from the series title. It uses only room totals and series or tournament standings.
@@ -53,8 +59,11 @@ Open **Player of the night** from the results or session stats after the first w
 
 Online players, including the host and dealer, can use **Count me in** and **Undo vote** after a game. Spectators can see the count. Only connected players count and reconnecting restores a vote. The host or dealer chooses **Start rematch**. Votes clear for the next game. During tournaments, voting waits until the schedule ends.
 
+Open **Nights** on the home screen or **Preferences → Game nights** to revisit the last 20 completed series and tournaments you played, including ties. Solo and spectator sessions are excluded. This browser keeps only the date, event type, winning score and champions’ nicknames and avatars. The history excludes codes, guesses and chat. Clearing it here affects only this browser and retains a timestamp to prevent old results from reappearing on reload.
+
 ## Personal preferences
 
+- Turn on **Preferences → Sound effects** to hear a vault unlock when someone cracks the code. Your browser creates the sound locally.
 - Each **?** in Game settings explains one rule, even when you can only view the rules. **Save favorite** keeps one local preset per play type (online, Solo and Pass & Play). It stores rule values, including a custom alphabet if selected. **Load** fills the form for review. **Save settings** applies it. A new game keeps Easy as the default until you choose otherwise.
 - **Rematch** keeps the room, scores and rules. Automatic dealers start a new puzzle immediately. Human dealers get the code editor according to the chosen rotation. Surprise draws new options. During a tournament, complete the schedule with **Next game**. Use **Back to lobby** or **Change settings** to adjust the rules between games.
 - Turn on **Achievements** in the game rules to earn badges. The home screen collection shows the four goals and keeps unlocked online and Solo titles locally in the same browser. Pass & Play displays each participant’s titles for the current session. Clearing browser data removes saved favorites and device badges.
@@ -86,7 +95,8 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Picture codes** use 12 colors with distinct shapes or 12 illustrated animals. Tap the picture keys to create a secret or guess. Each picture is one symbol. The same images appear in notes, attempts and the final reveal. Players using different interface languages see the same pictures and keyboard order.
 - **Difficulty** starts on Easy with one key per distinct character in the secret. Medium adds up to two randomly selected unused keys, Hard up to five. Expert shows the entire alphabet. The server chooses one keyboard per game in alphabet order. It stays the same for everyone, including players who reconnect.
 - **Player keyboards** unlock after a shared three-second countdown online. The server withholds the keys and refuses early guesses. The clocks start at zero when the countdown ends. The same rules apply to taps, typing, paste and direct submissions. With repeats on, each key can be used any number of times. No occurrence counts are sent. Tap **Last guess** to reuse a guess, then tap two filled boxes to swap them.
-- **Reactions** let anyone in an online game send a quick emoji during play or at the reveal, once every two seconds.
+- **Reactions** let anyone in an online game send a quick emoji during play or at the reveal, once every two seconds. Three different people reacting within 2.5 seconds trigger **Emoji Party**. The room waits eight seconds before another burst.
+- **Near misses** get a playful cue when your score is one short of a perfect guess, such as **3/4** or **4/5**. Only you see the cue, and only after scores are revealed. It gives no clue about the missing position.
 - **Round progress** shows who has submitted, even with private scores. The host can set an optional timer. Disconnecting before submitting takes you out of the wait count. A guess already submitted still counts during a disconnect.
 - **Position locks** are private reminders. Select any box and type or erase without shifting other boxes. Use the padlock below a filled position to keep it across guesses or clear it by unlocking first. Locks never confirm correctness. Each local player has a separate draft. Locks disappear on refresh, exit or a new game.
 - **Room chat** opens from the speech bubble at the top of an online room. Everyone connected, spectators included, receives new messages. Each tab keeps its most recent 60 messages in memory until refresh or exit. The server validates and rate-limits short plain text (up to 240 UTF-16 units), attaches the sender’s seat and broadcasts only within the room. Chat is excluded from saved snapshots, replays and result images.
@@ -170,6 +180,8 @@ Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, a
 Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits and locks, shared wins and bilingual room chat in three separate browser profiles.
 
 Run `node tests/night.mjs` for a complete two-game series with a spectator, reversible voting, reconnection, new illustrated avatars, shared crowns, individual awards and recap image export in Greek and English.
+
+Run `node tests/fun.mjs` to check nickname dice, mystery avatars, three-person Emoji Party, private near misses after a sealed round, optional vault sound and local champion history across reloads and deletion.
 
 ## Credits
 
