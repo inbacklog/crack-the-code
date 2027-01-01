@@ -22,8 +22,91 @@ const fakeClock = t => {
   return ms => { time += ms }
 }
 
+test('new rooms wait for every connected competitor, share each round and race to three wins', t => {
+  const advance = fakeClock(t)
+  const g = create()
+  const v = g.view('D')
+  assert.equal(v.roundProgress, null)
+  assert.equal(v.settings.mode, 'round')
+  assert.equal(v.settings.target, 3)
+  assert.equal(v.settings.rotation, 'next')
+  assert.equal(v.settings.visibility, 'semi')
+  assert.equal(v.settings.difficulty, 'easy')
+  assert.equal(v.settings.roundTime, 0)
+  assert.equal(v.settings.gameTime, 0)
+  g.act('D', { type: 'start', secret: '5832' })
+  guess(g, 'A', '5328')
+  advance(120_000)
+  assert.equal(g.tick(), false)
+  assert.equal(g.round, 1)
+  assert.deepEqual(g.view('B').roundProgress, [{ id: 'A', submitted: true }, { id: 'B', submitted: false }])
+  rejects(() => guess(g, 'A', '5832'), 'submitted')
+  assert.equal(row(g, 'A').latest, null)
+  guess(g, 'B', '2385')
+  assert.equal(g.round, 2)
+  assert.deepEqual(g.view('A').roundProgress, [{ id: 'A', submitted: false }, { id: 'B', submitted: false }])
+  assert.equal(row(g, 'B', 'A').latest, 1)
+  assert.deepEqual(row(g, 'B', 'A').history, [])
+  guess(g, 'A', '5832')
+  assert.equal(g.phase, 'playing')
+  guess(g, 'B', '5832')
+  assert.deepEqual(g.winners, ['A', 'B'])
+  assert.deepEqual(g.champions, [])
+  for (const id of g.winners) {
+    assert.equal(row(g, id).points, 1)
+    assert.equal(row(g, id).attempts, 2)
+    assert.equal(g.view(id).roundProgress, null)
+  }
+  for (const dealer of ['A', 'B', 'D']) {
+    g.act('D', { type: 'again' })
+    assert.equal(g.dealer, dealer)
+    g.act(dealer, { type: 'start', secret: '5832' })
+    const winner = dealer === 'B' ? 'D' : 'B'
+    for (const p of g.competitors) guess(g, p.id, p.id === winner ? '5832' : '5328')
+    assert.deepEqual(g.champions, dealer === 'D' ? ['B'] : [])
+  }
+})
+
+test('private progress shows only participating seats and submission flags, even during pause', () => {
+  const g = go({ visibility: 'private' }, ['D', 'A', 'B', 'C'])
+  g.join('S', 'Watcher', true)
+  guess(g, 'A', '5832')
+  g.disconnect('A')
+  g.disconnect('B')
+  g.act('D', { type: 'pause' })
+  const progress = [{ id: 'A', submitted: true }, { id: 'C', submitted: false }]
+  for (const id of ['D', 'A', 'C', 'S']) assert.deepEqual(g.view(id).roundProgress, progress)
+  for (const id of ['C', 'S']) {
+    assert.equal(row(g, id, 'A').attempts, null)
+    assert.deepEqual(row(g, id, 'A').history, [])
+    assert.ok(!JSON.stringify(g.view(id)).includes('"5832"'))
+  }
+  g.reconnect('B')
+  g.act('D', { type: 'resume' })
+  assert.deepEqual(g.view('C').roundProgress.map(p => p.id), ['A', 'B', 'C'])
+  guess(g, 'C', '2385')
+  g.disconnect('B')
+  assert.deepEqual(g.winners, ['A'])
+  assert.equal(g.view('S').roundProgress, null)
+})
+
+test('timed rounds skip exhausted competitors and auto dealer includes the host', t => {
+  const advance = fakeClock(t)
+  const g = go({ auto: true, repeats: false, attempts: 1, roundTime: 5 })
+  assert.deepEqual(g.view('D').roundProgress.map(p => p.id), ['D', 'A', 'B'])
+  guess(g, 'A', g.secret.slice(1) + g.secret[0])
+  advance(5000)
+  g.tick()
+  assert.deepEqual(g.view('D').roundProgress, [{ id: 'D', submitted: false }, { id: 'B', submitted: false }])
+  guess(g, 'D', g.secret)
+  guess(g, 'B', g.secret)
+  assert.deepEqual(g.winners, ['D', 'B'])
+  assert.equal(g.view('A').roundProgress, null)
+})
+
 test('exact positions only, even when every digit is present elsewhere', () => {
-  const g = go()
+  const g = go({ mode: 'free' })
+  assert.equal(g.view('A').roundProgress, null)
   for (const [value, score] of [['5328',1], ['5833',3], ['2385',0], ['5555',1]]) {
     guess(g, 'A', value)
     const h = row(g, 'A').history.at(-1)
@@ -44,7 +127,7 @@ test('exact positions only, even when every digit is present elsewhere', () => {
 })
 
 test('active choices expose only distinct symbols in alphabet order across roles and games', () => {
-  const g = create({ rotation: 'stay', visibility: 'private' })
+  const g = create({ mode: 'free', rotation: 'stay', visibility: 'private' })
   g.join('S', 'Watcher', true)
   for (const [secret, choices] of [
     ['5832', '2358'], ['8253', '2358'], ['2358', '2358'],
@@ -82,7 +165,7 @@ test('the server rejects symbols outside the choices without consuming an attemp
 test('difficulty adds a fixed, ordered set of extra choices and never labels them', () => {
   assert.equal(defaults.difficulty, 'easy')
   for (const [difficulty, count] of [['easy', 2], ['medium', 4], ['hard', 7], ['expert', 10]]) {
-    const g = create({ difficulty, lateJoin: true })
+    const g = create({ mode: 'free', difficulty, lateJoin: true })
     g.act('D', { type: 'start', secret: '5115' })
     const { choices } = g.view('A')
     assert.equal(choices.length, count)
@@ -110,7 +193,7 @@ test('difficulty adds a fixed, ordered set of extra choices and never labels the
 test('small pools clamp difficulty, preserve pool order and support auto-generated codes', () => {
   for (const difficulty of ['medium', 'hard', 'expert']) {
     for (const custom of ['ZB', 'ZB9A']) {
-      const g = create({ difficulty, custom, length: 2, pool: 'custom', repeats: false, auto: true })
+      const g = create({ mode: 'free', difficulty, custom, length: 2, pool: 'custom', repeats: false, auto: true })
       g.act('D', { type: 'start' })
       assert.equal(g.view('A').choices, custom)
       rejects(() => guess(g, 'B', 'ZZ'), 'badCode')
@@ -121,7 +204,7 @@ test('small pools clamp difficulty, preserve pool order and support auto-generat
 })
 
 test('custom pools keep their configured order and permit different character counts', () => {
-  const g = create({ pool: 'custom', custom: 'z3+b0ZB' })
+  const g = create({ mode: 'free', pool: 'custom', custom: 'z3+b0ZB' })
   g.act('D', { type: 'start', secret: 'b0B3' })
   assert.equal(g.view('A').choices, '3B0')
   rejects(() => guess(g, 'A', 'Z0B3'), 'badCode')
@@ -132,14 +215,14 @@ test('custom pools keep their configured order and permit different character co
 })
 
 test('the repeat switch applies to both dealer and guessers without spending invalid attempts', () => {
-  const game = create({ repeats: false })
+  const game = create({ mode: 'free', repeats: false })
   rejects(() => game.act('D', { type: 'start', secret: '5115' }), 'badCode')
   game.act('D', { type: 'start', secret: '5832' })
   rejects(() => guess(game, 'A', '5838'), 'badCode')
   assert.equal(row(game, 'A').attempts, 0)
   guess(game, 'A', '5823')
   assert.equal(row(game, 'A').latest, 2)
-  const open = create({ repeats: true })
+  const open = create({ mode: 'free', repeats: true })
   open.act('D', { type: 'start', secret: '5115' })
   guess(open, 'A', '5511')
   assert.equal(row(open, 'A').latest, 2)
@@ -156,7 +239,7 @@ test('Greek input, uniform character pools, no repeats, leading zeroes', () => {
       assert.ok(valid(code, s))
     }
   }
-  const greek = create({ pool: 'greek', repeats: false })
+  const greek = create({ mode: 'free', pool: 'greek', repeats: false })
   greek.act('D', { type: 'start', secret: 'γέτα' })
   assert.equal(greek.view('D').secret, 'ΓΕΤΑ')
   assert.equal(greek.view('A').choices, 'ΑΓΕΤ')
@@ -165,7 +248,7 @@ test('Greek input, uniform character pools, no repeats, leading zeroes', () => {
   rejects(() => guess(greek, 'A', 'AΓΔΕ'), 'badCode')
   guess(greek, 'A', 'γΕτα')
   assert.deepEqual(greek.winners, ['A'])
-  const zero = create({ length: 2 })
+  const zero = create({ mode: 'free', length: 2 })
   zero.act('D', { type: 'start', secret: '00' })
   guess(zero, 'B', '00')
   assert.equal(zero.view('A').secret, '00')
@@ -304,7 +387,7 @@ test('a human dealer needs someone online to play', () => {
 })
 
 test('auto dealer ignores submitted secret and can include every human', () => {
-  const g = create({ auto: true, lateJoin: true })
+  const g = create({ mode: 'free', auto: true, lateJoin: true })
   g.act('D', { type: 'start', secret: 'INVALID' })
   g.join('P', 'Player')
   assert.ok(valid(g.secret, g.settings))
@@ -323,7 +406,7 @@ test('auto dealer ignores submitted secret and can include every human', () => {
 
 for (const visibility of ['private', 'semi', 'public']) {
   test(visibility + ' filters views at source and reveals rankings on completion', () => {
-    const g = go({ visibility })
+    const g = go({ mode: 'free', visibility })
     g.join('S', 'Watcher', true)
     guess(g, 'A', '5328')
     for (const viewer of ['B', 'S']) {
@@ -375,7 +458,7 @@ for (const visibility of ['private', 'semi']) {
 }
 
 test('round results remain sealed, including perfect guesses, ties resolve together', () => {
-  const g = go({ mode: 'round', visibility: 'public' })
+  const g = go({ mode: 'round', target: 1, visibility: 'public' })
   guess(g, 'B', '5832')
   rejects(() => guess(g, 'B', '8888'), 'submitted')
   const mine = row(g, 'B')
@@ -475,7 +558,7 @@ test('cooldown, duplicate policy and clocks correctly survive a pause', t => {
 })
 
 test('first to two wins, dealer rotation, fresh games and lifetime points', () => {
-  const g = go({ target: 2, rotation: 'next' })
+  const g = go({ mode: 'free', target: 2, rotation: 'next' })
   guess(g, 'B', '5832')
   assert.deepEqual(g.champions, [])
   g.act('D', { type: 'again' })
@@ -493,7 +576,7 @@ test('first to two wins, dealer rotation, fresh games and lifetime points', () =
   assert.equal(row(g, 'B').wins, 0)
   assert.equal(row(g, 'B').points, 2)
   for (const rotation of ['winner', 'random', 'stay']) {
-    const other = go({ rotation })
+    const other = go({ mode: 'free', rotation })
     guess(other, 'B', '5832')
     other.act('D', { type: 'again' })
     if (rotation === 'random') assert.ok(['A', 'B'].includes(other.dealer))
@@ -552,7 +635,7 @@ test('turn clock stops when all competitors disconnect and restarts on reconnect
 })
 
 test('reducing the title target to a score already reached starts a new series', () => {
-  const g = go({ target: 3, rotation: 'stay' })
+  const g = go({ mode: 'free', target: 3, rotation: 'stay' })
   guess(g, 'B', '5832')
   g.act('D', { type: 'again' })
   g.act('D', { type: 'settings', settings: { target: 1 } })
@@ -610,7 +693,7 @@ test('turn changes during countdown retain the GO deadline, premature end has no
 
 test('statistics are updated on completion only and exclude dealer, spectator and absent seats', t => {
   const advance = fakeClock(t)
-  const g = create({ visibility: 'private', target: 2, rotation: 'next' }, ['D', 'A', 'B', 'C'])
+  const g = create({ mode: 'free', visibility: 'private', target: 2, rotation: 'next' }, ['D', 'A', 'B', 'C'])
   g.join('S', 'Watcher', true)
   g.disconnect('C')
   g.act('D', { type: 'start', secret: '5832' })
@@ -698,7 +781,7 @@ test('picture categories keep position-only scores and respect the full difficul
     assert.equal(new Set(all).size,12)
     const secret = all[3] + all[0] + all[2] + all[3]
     for (const [difficulty, count] of [['easy',3], ['medium',5], ['hard',8], ['expert',12]]) {
-      const g = create({pool, difficulty})
+      const g = create({mode:'free', pool, difficulty})
       g.act('D', {type:'start', secret})
       assert.equal(g.view('A').secret, null)
       assert.equal(g.view('A').choices.length, count)
@@ -728,7 +811,7 @@ test('a solo player can solve pictures, replay, and never receives the answer in
 })
 
 test('a rematch keeps rules and points and only invites the rotated dealer to enter a fresh secret', () => {
-  const g = go({rotation:'next', target:3, attempts:4, achievements:true})
+  const g = go({mode:'free', rotation:'next', target:3, attempts:4, achievements:true})
   const settings = {...g.settings}
   guess(g,'B','5832')
   rejects(() => g.act('B',{type:'rematch',game:1}), 'forbidden')
@@ -754,7 +837,7 @@ test('a rematch keeps rules and points and only invites the rotated dealer to en
 
 test('a computer rematch starts immediately and uses the regular countdown and permissions', t => {
   const advance = fakeClock(t)
-  const g = create({auto:true, pool:'animals',length:3,achievements:true},['D','A'],{countdownMs:3000})
+  const g = create({mode:'free', target:1, auto:true, pool:'animals',length:3,achievements:true},['D','A'],{countdownMs:3000})
   g.act('D',{type:'start'})
   advance(3000)
   guess(g,'A',g.secret)
@@ -902,7 +985,7 @@ test('dealer timer honors sealed winners and never discloses a pending achieveme
 
 test('awards, best streak and consecutive wins persist across deals and reset fairly', t => {
   const advance = fakeClock(t)
-  const g = go({streaks:true,achievements:true,attempts:2})
+  const g = go({mode:'free', streaks:true,achievements:true,attempts:2})
   guess(g,'B','5832')
   assert.deepEqual(row(g,'B').badges,['lucky','speed'])
   g.act('D',{type:'again'})
@@ -924,7 +1007,7 @@ test('awards, best streak and consecutive wins persist across deals and reset fa
 })
 
 test('surprise draws one shared keyboard per game, supports restore and remembers manual rules', () => {
-  const settings = {pool:'custom',custom:'ZX',length:2,difficulty:'medium',surprise:true,rotation:'stay'}
+  const settings = {mode:'free', pool:'custom',custom:'ZX',length:2,difficulty:'medium',surprise:true,rotation:'stay'}
   let g = create(settings)
   for (let i=0;i<5;i++) {
     const {length,pool,difficulty} = g.settings

@@ -51,10 +51,12 @@ async function until(condition, message = 'Server update timed out') {
 }
 
 function player(t, url = origin) {
-  const errors = [], statuses = [], views = [];
+  const errors = [], statuses = [], views = [], messages = [], chatErrors = [];
   const c = new Connection(url, view => views.push(view), s => statuses.push(s), e => errors.push(e));
+  c.onChat = m => messages.push(m);
+  c.onChatError = e => chatErrors.push(e);
   t.after(() => c.close());
-  return Object.assign(c, { errors, statuses, views });
+  return Object.assign(c, { errors, statuses, views, messages, chatErrors });
 }
 
 test('only allowlisted static assets are served', async () => {
@@ -93,6 +95,69 @@ test('room codes, host permissions, lock, reconnect, removal and explicit exit',
   host.close();
   third.join(host.code, 'Visitor');
   await until(() => third.errors.includes('roomMissing'));
+});
+
+test('room chat uses the current seat, reaches only its room and replays no history', async t => {
+  const host = player(t), guest = player(t), other = player(t), viewer = player(t);
+  host.create('Λένα');
+  other.create('Outsider');
+  await until(() => host.view && other.view);
+  guest.join(host.code, 'Pat');
+  await until(() => guest.view);
+  guest.send({ type: 'avatar', avatar: 19 });
+  await until(() => row(host, guest).avatar === 19);
+  const text = 'Καλησπέρα 👩‍💻 <b>Hello</b>';
+  guest.socket.send(JSON.stringify({
+    op: 'chat', text: '  ' + text + ' ', code: other.code, id: host.view.me,
+    name: 'Λένα', avatar: 0, at: 123, token: 'not a chat field',
+  }));
+  await until(() => guest.messages.length && host.messages.length);
+  const [{ at }] = guest.messages;
+  assert.ok(Number.isSafeInteger(at) && at > 123);
+  assert.deepEqual(host.messages, [{ id: guest.view.me, name: 'Pat', avatar: 19, text, at }]);
+  assert.deepEqual(guest.messages, host.messages);
+  viewer.join(host.code, 'Spectator', true);
+  await until(() => viewer.view);
+  assert.equal(viewer.chat('🎯'), true);
+  await until(() => guest.messages.length === 2 && viewer.messages.length);
+  assert.deepEqual(viewer.messages.map(m => m.text), ['🎯']);
+  guest.socket.close();
+  await until(() => !row(host, guest).online);
+  await until(() => guest.status === 'connected' && row(host, guest).online);
+  host.chat('Back!');
+  other.chat('Outside');
+  await until(() => guest.messages.at(-1)?.text === 'Back!' && other.messages.length);
+  assert.deepEqual(other.messages.map(m => m.text), ['Outside']);
+  assert.deepEqual(guest.messages.map(m => m.text), [text, '🎯', 'Back!']);
+  assert.ok(!JSON.stringify(host.views).includes(text));
+  assert.equal(guest.seq, 1);
+  assert.equal(guest.pending.size, 0);
+});
+
+test('chat validates text at the server, limits bursts and leaves game actions alone', async t => {
+  const host = player(t), guest = player(t);
+  assert.equal(guest.chat('offline'), false);
+  assert.equal(guest.chatErrors.pop(), 'network');
+  host.create('One');
+  await until(() => host.view);
+  guest.join(host.code, 'Two');
+  await until(() => guest.view);
+  for (const text of ['\u200b ', 'A\u202eB', 'X\nY', 'a'.repeat(241), { bad: true }]) {
+    assert.equal(guest.chat(text), false);
+    assert.equal(guest.chatErrors.pop(), 'badChat');
+    guest.socket.send(JSON.stringify({ op: 'chat', text }));
+  }
+  await until(() => guest.chatErrors.length === 5);
+  assert.deepEqual(guest.chatErrors, Array(5).fill('badChat'));
+  const max = '🙂'.repeat(120);
+  for (let i = 0; i < 6; i++) host.chat(max);
+  await until(() => host.chatErrors.includes('rateLimit'));
+  host.send({ type: 'lock', locked: true });
+  await until(() => guest.view.locked);
+  assert.deepEqual(host.messages.map(m => m.text), Array(5).fill(max));
+  assert.deepEqual(guest.messages, host.messages);
+  assert.deepEqual(host.errors, []);
+  assert.equal(host.seq, 1);
 });
 
 test('session replacement requires the private token and invalidates the old connection', async t => {
@@ -143,7 +208,7 @@ function row(viewer, who) {
 }
 
 test('only unique secret symbols reach guessers, invalid guesses cannot spend attempts', async t => {
-  const { dealer, a, b } = await table(t, { attempts: 1 }, '5115');
+  const { dealer, a, b } = await table(t, { mode: 'free', attempts: 1 }, '5115');
   for (const guest of [a, b]) {
     assert.equal(guest.view.choices, '15');
     assert.equal(guest.view.secret, null);
@@ -167,7 +232,7 @@ test('only unique secret symbols reach guessers, invalid guesses cannot spend at
 });
 
 test('private views, authoritative ordering, packet deduplication and same-room replay', async t => {
-  const { dealer, a, b } = await table(t, { visibility: 'private', target: 2 });
+  const { dealer, a, b } = await table(t, { mode: 'free', visibility: 'private', target: 2 });
   const observer = player(t);
   observer.join(dealer.code, 'Observer', true);
   await until(() => observer.view);
@@ -207,13 +272,21 @@ test('private views, authoritative ordering, packet deduplication and same-room 
   assert.equal(row(a, a).attempts, 0);
 });
 
-test('sealed simultaneous rounds reveal both winners only after the last submission', async t => {
-  const { dealer, a, b } = await table(t, { mode: 'round', visibility: 'public' });
+test('default sealed rounds reveal both winners only after the last submission', async t => {
+  const { dealer, a, b } = await table(t, { visibility: 'public' });
+  assert.equal(a.view.settings.mode, 'round');
+  assert.equal(a.view.settings.target, 3);
   a.send({ type: 'guess', guess: '5832' });
   await until(() => [a, b, dealer].every(c => row(c, a).submitted));
   assert.equal(row(a, a).history[0].score, null);
   assert.equal(row(a, a).history[0].winning, false);
   assert.equal(row(dealer, a).history[0].score, 4);
+  const before = b.views.length;
+  a.chat('Ready!');
+  await until(() => b.messages.length);
+  assert.equal(b.messages[0].text, 'Ready!');
+  assert.equal(b.views.length, before);
+  assert.ok(!JSON.stringify(b.messages).includes('5832'));
   assert.ok(!JSON.stringify(b.views).includes('"5832"'));
   b.send({ type: 'guess', guess: '5832' });
   await until(() => [a, b, dealer].every(c => c.view.phase === 'ended'));
@@ -254,8 +327,8 @@ test('automatic dealer hides the secret even from host and ends the game on sche
 
 // RESP2 loopback fixture for the exact commands used by the store. A developer
 // can also pass TEST_ROOM_REDIS_URL for a disposable Redis/Valkey instance.
-async function fixture(t) {
-  const values = new Map(), sockets = new Set();
+async function fixture(t, values) {
+  const sockets = new Set();
   const bulk = str => str == null ? '$-1\r\n' : '$' + Buffer.byteLength(str) + '\r\n' + str + '\r\n';
   const db = createServer(socket => {
     sockets.add(socket);
@@ -328,7 +401,8 @@ async function fixture(t) {
 }
 
 test('a process restart retains private seats, a sealed round and the latest deployment’s state', async t => {
-  const redis = process.env.TEST_ROOM_REDIS_URL || await fixture(t);
+  const values = new Map();
+  const redis = process.env.TEST_ROOM_REDIS_URL || await fixture(t, values);
   const start = async port => {
     const app = await launch(redis, port);
     t.after(() => app.server.kill());
@@ -345,12 +419,19 @@ test('a process restart retains private seats, a sealed round and the latest dep
   const { dealer, a, b } = await table(t, { mode: 'round', pool: 'greek' }, 'ΩΨΑΒ', original.origin);
   const clients = [dealer, a, b];
   const ids = clients.map(c => c.view.me);
+  const snapshot = [...values.values()][0];
+  const chat = 'This stays out of Redis';
+  a.chat(chat);
+  await until(() => clients.every(c => c.messages.length));
+  assert.ok([...values.values()][0] === snapshot);
   a.send({ type: 'guess', guess: 'ΩΨΒΑ' });
   await until(() => row(dealer, a).submitted && !a.pending.size);
+  assert.ok([...values.values()].every(value => !value.includes(chat)));
   await stop(original);
   await start(new URL(original.origin).port);
   await until(() => clients.every(c => c.statuses.includes('reconnecting') && c.status === 'connected'));
   assert.deepEqual(clients.map(c => c.view.me), ids);
+  for (const c of clients) assert.deepEqual(c.messages.map(m => m.text), [chat]);
   assert.equal(dealer.view.secret, 'ΩΨΑΒ');
   assert.equal(b.view.secret, null);
   assert.equal(row(b, a).history.length, 0);

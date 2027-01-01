@@ -4,6 +4,8 @@ import { openNotes, clearNotes } from './assets/notes.js'
 import { resultsImage } from './assets/results.js'
 import { openGuide } from './assets/guide.js'
 import { openInstall } from './assets/install.js'
+import { createChat } from './assets/chat.js'
+import { Draft } from './assets/draft.js'
 import { pictures, picture, pictureName } from './assets/pictures.js'
 import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
@@ -51,7 +53,8 @@ const nameTitle = () => t('Nickname', 'Ψευδώνυμο')
 const inviteParam = new URL(location.href).searchParams.get('room')?.toUpperCase()
 let room = /^[A-Z2-9]{6}$/.test(inviteParam) ? inviteParam : ''
 let screen = room ? 'join' : 'home', nick = '', localNames = ['', '']
-let view, local, pass, pending, entry = '', blind = false, focusIndex = null
+let view, local, pass, pending, draft, blind = false
+const drafts = new Map()
 let sound = read('sound') === 'on', buzz = read('buzz') === 'on', ctx
 let secretSetup = false, toastTimer, showing = 'mine'
 const net = new Connection(BACKEND, receive, status, error)
@@ -68,6 +71,8 @@ const avatar = (name, choice) => {
   if (i >= artStart) return `<span aria-hidden="true" class="avatar illustrated">${avatarArt(i)}</span>`
   return `<span aria-hidden="true" class="avatar" style="--h:${(i * 41) % 360}">${faces[i]}</span>`
 }
+
+const chat = createChat({ net, t, esc, modal, avatar, icon })
 
 function feedback(win = false) {
   if (buzz) navigator.vibrate?.(win ? [55, 45, 75] : 12)
@@ -157,6 +162,7 @@ function top() {
   $('#top').innerHTML = `<div class="row">
     ${view ? tool('leave', 'exit', t('Leave room', 'Έξοδος')) : ''}
     ${btn('help', icon('help') + `<span>${how()}</span>`, 'nav help', title(how()))}
+    ${view && !local && net.chatSupported ? chat.button() : ''}
     </div><div class="row">
     ${
     btn('language', icon('globe', 19) + t('EN', 'ΕΛ'), 'nav', title(t('Switch to Greek', 'Switch to English')))
@@ -515,14 +521,19 @@ function slots(value, length, edit = false, pool = view?.settings.pool) {
       const visible = visual && key && !(edit && blind)
       const v = visible ? picture(pool, key) : esc(key ? (edit && blind ? '•' : key) : '')
       const desc = visible ? pictureName(pool, key, t) : ''
-      return edit
-        ? btn(
-          'slot',
-          v,
-          `slot ${(focusIndex ?? value.length) === i ? 'cursor' : ''}`,
-          `data-value="${i}" aria-label="${t('Position', 'Θέση')} ${i + 1} ${esc(desc)}"`,
-        )
-        : `<span class="slot" ${desc ? 'role="img" ' + title(desc) : ''}>${v}</span>`
+      if (!edit) return `<span class="slot" ${desc ? 'role="img" ' + title(desc) : ''}>${v}</span>`
+      const locked = draft.locked.has(i)
+      const position = t('Position', 'Θέση') + ' ' + (i + 1)
+      const name = key ? blind ? '•' : desc || key : t('empty', 'κενή')
+      const attrs = `data-value="${i}"`
+      const cell = btn('slot', v, 'slot' + (draft.cursor === i && !locked ? ' cursor' : ''),
+        `${attrs} aria-label="${position} · ${esc(name)}" aria-pressed="${draft.selected === i}"` +
+        (locked ? ' aria-disabled="true"' : ''))
+      if (secretSetup) return cell
+      const action = locked ? t('Unlock position', 'Ξεκλείδωσε τη θέση') : t('Lock position', 'Κλείδωσε τη θέση')
+      const lock = btn('pin', icon(locked ? 'lock' : 'unlock', 17), 'pin',
+        `${attrs} ${title(action + ' ' + (i + 1))} aria-pressed="${locked}"${key ? '' : ' disabled'}`)
+      return `<div class="tile${locked ? ' pinned' : ''}">${cell}${lock}</div>`
     })
   }</div>`
 }
@@ -555,7 +566,7 @@ function editor(dealing) {
     <div class="ed-info">${dealing ? esc(label(s.pool, t)) : label(s.difficulty || 'easy', t)} · ${
     s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')
   }</div>
-    <div id="input">${slots(entry, s.length, true)}</div>
+    <div id="input">${slots(draft.cells, s.length, true)}</div>
     <div class="pad ${visual ? 'visual' : letters.length <= 10 ? 'numeric' : ''}" style="--keys:${columns}">${
     [...letters].map(c => btn('key', visual ? picture(s.pool, c) : esc(c), 'key',
       `data-value="${esc(c)}" ${visual ? title(pictureName(s.pool, c, t)) : ''}`)).join('')
@@ -581,7 +592,8 @@ function editor(dealing) {
   ${
     !dealing
       ? `<small class="swap-tip">${
-        t('Tap two filled boxes to swap them.', 'Πάτησε δύο γεμάτα κουτάκια για να αλλάξουν θέση.')
+        t('Tap a box to edit it or two to swap. Lock a symbol to keep it for your next guess.',
+          'Πάτα μία θέση για αλλαγή ή δύο για ανταλλαγή. Το λουκέτο κρατά το σύμβολο για την επόμενη προσπάθεια.')
       }</small>`
       : ''
   }
@@ -589,38 +601,33 @@ function editor(dealing) {
 }
 function typeKey(key) {
   if (!$('#editor') || pending) return
-  const s = view.settings, i = focusIndex ?? entry.length
-  if (key === 'Backspace') {
-    const pos = focusIndex ?? Math.max(0, i - 1)
-    entry = entry.slice(0, pos) + entry.slice(pos + 1)
-    focusIndex = null
+  if (key === 'Backspace' || key === 'Delete') {
+    draft.erase()
   } else {
     const c = normalize(key)
-    if (!c || c.length !== 1 || !availableKeys().includes(c) || i >= s.length) return
-    const next = entry.slice(0, i) + c + entry.slice(i + 1)
-    if (!s.repeats && new Set(next).size !== next.length) {
+    if (!c || c.length !== 1 || !availableKeys().includes(c)) return
+    if (draft.put(c) === false) {
       return toast(t('Use each character only once.', 'Κάθε χαρακτήρας επιτρέπεται μόνο μία φορά.'))
     }
-    entry = next
-    focusIndex = null
   }
   updateInput()
 }
 function syncKeys() {
   for (const key of document.querySelectorAll('.pad [data-act="key"]')) {
-    key.disabled = !view.settings.repeats && entry.includes(key.dataset.value)
+    key.disabled = !view.settings.repeats && draft.cells.includes(key.dataset.value)
   }
 }
 function updateInput() {
   if (!$('#editor')) return
   $('#toast').className = ''
-  $('#input').innerHTML = slots(entry, view.settings.length, true)
+  const active = $('#input').contains(document.activeElement) && document.activeElement.dataset
+  $('#input').innerHTML = slots(draft.cells, view.settings.length, true)
+  if (active) $('#input [data-act="' + active.act + '"][data-value="' + active.value + '"]')?.focus({preventScroll:true})
   syncKeys()
   updateTime()
 }
 function resetEntry() {
-  entry = ''
-  focusIndex = null
+  draft?.clear()
   blind = false
   pending = false
 }
@@ -653,7 +660,7 @@ function updateTime() {
   const submit = $('#submit')
   if (submit) {
     const wait = secretSetup ? 0 : Math.ceil((me().nextGuess - now) / 1000)
-    submit.disabled = !!pending || wait > 0 || !valid(entry, view.settings, availableKeys())
+    submit.disabled = !!pending || wait > 0 || !valid(draft.code, view.settings, availableKeys())
     if (wait > 0) submit.textContent = `${t('Wait', 'Αναμονή')} ${wait}s`
     else if (!submit.querySelector('svg')) submit.innerHTML = icon('check') + guessTitle()
   }
@@ -934,6 +941,23 @@ function controls() {
       : ''
   }</div></div>`
 }
+function roundProgress() {
+  const seats = view.roundProgress
+  if (!seats?.length || solo()) return ''
+  const left = seats.filter(p => !p.submitted).length
+  const message = t(`Waiting for ${left} of ${seats.length} players`,
+    `Αναμονή για ${left} από ${seats.length} ${seats.length === 1 ? 'παίκτη' : 'παίκτες'}`)
+  return `<div id="round-progress" class="${me().canGuess ? 'compact' : ''}">
+    <span role="status">${message}</span>
+    <div class="round-faces">${seats.map(({id, submitted}) => {
+      const p = byId(id)
+      const state = submitted ? t('Submitted', 'Έπαιξε') : t('Thinking', 'Σκέφτεται')
+      return `<span class="round-face${submitted ? ' sent' : ''}" role="img" ${title(p.name + ' · ' + state)}>
+        <span>${avatar(p.name, p.avatar)}<i>${submitted ? icon('check', 12) : ''}</i></span>
+        <bdi>${esc(p.name)}</bdi></span>`
+    }).join('')}</div>
+  </div>`
+}
 function playing() {
   const p = me(), s = view.settings
   if (view.countingDown) return countdown()
@@ -963,7 +987,7 @@ function playing() {
       p.eliminated
         ? t('No guesses left', 'Τέλος προσπαθειών')
         : p.submitted
-        ? t('Waiting for the others…', 'Περιμένουμε τους άλλους…')
+        ? t('Guess submitted', 'Η προσπάθεια καταχωρίστηκε')
         : t('Up next', 'Παίζει τώρα') + ' · ' + esc(byId(view.turn)?.name)
     }</h2>`}
   return `<div class="layout"><div class="stack">
@@ -976,7 +1000,7 @@ function playing() {
         ratio(p.latest)
       }</strong></div>`
       : ''
-  }${body}
+  }${p.canGuess ? roundProgress() : ''}${body}${!p.canGuess ? roundProgress() : ''}
     ${p.id !== view.dealer && !p.spectator && view.phase === 'playing' && !pass?.done
       ? btn('notes', icon('notes', 17) + notesTitle(), 'mini personal-notes') : ''}
     ${reactionStrip()}</section>
@@ -1083,13 +1107,20 @@ function receive(next) {
       globalThis.scrollTo(0, 0)
     }
   } else if (pending && self(view).attempts !== self(next).attempts) resetEntry()
+  // Local seats share one screen, never a draft. Locks last only for this game.
+  if (first || editorChanged || view.game !== next.game ||
+      (phaseChange && !['paused','playing'].includes(next.phase))) drafts.clear()
   view = next
+  if (!drafts.has(next.me)) drafts.set(next.me, new Draft(next.settings.length, next.settings.repeats))
+  draft = drafts.get(next.me)
   if (!local && phaseChange && next.phase === 'lobby' && next.rematch && next.dealer === next.me) secretSetup = true
   if (next.settings.achievements) collectBadges()
   updateTurn()
   if (freshReaction) showReaction(next.reaction)
   if (scoreUpdate) {
     $('#board').outerHTML = board()
+    const progress = $('#round-progress')
+    if (progress) progress.outerHTML = roundProgress()
     if (showing === 'all' && next.settings.visibility === 'public') {
       const offset = $('.feed').scrollTop
       $('#history').outerHTML = historyPane()
@@ -1110,11 +1141,14 @@ function receive(next) {
   if (phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
 }
 function status(s) {
+  chat.status(s)
   if (s === 'closed') {
     clearNotes()
     view = null
     secretSetup = false
     resetEntry()
+    drafts.clear()
+    draft = null
     dismiss()
     history.replaceState(null, '', location.pathname)
   }
@@ -1129,7 +1163,7 @@ function newSolo() {
   const id = 'solo'
   try {
     g.join(id, nick.trim() || t('Player', 'Παίκτης'))
-    g.act(id, {type: 'settings', settings: {auto: true, visibility: 'private'}})
+    g.act(id, {type: 'settings', settings: {auto: true, visibility: 'private', mode:'free', target:1}})
     g.act(id, {type: 'avatar', avatar: face})
     local = g
     receive(g.view(id))
@@ -1168,7 +1202,7 @@ function newLocal() {
       const id = 'p' + i
       g.join(id, name.trim() || `${t('Player', 'Παίκτης')} ${i + 1}`)
       if (i === 0) {
-        g.act(id, { type: 'settings', settings: { mode: 'turn', maxPlayers: 32, visibility: 'private' } })
+        g.act(id, { type: 'settings', settings: { maxPlayers: 32 } })
         g.act(id, { type: 'avatar', avatar: face })
       }
     })
@@ -1287,8 +1321,8 @@ function submitCode() {
   if (pending || !$('#submit') || $('#submit').disabled) return
   pending = true
   updateTime()
-  if (secretSetup) send({ type: 'start', secret: entry })
-  else send({ type: 'guess', guess: entry })
+  if (secretSetup) send({ type: 'start', secret: draft.code })
+  else send({ type: 'guess', guess: draft.code })
 }
 function leave() {
   $('#bursts')?.remove()
@@ -1324,12 +1358,13 @@ document.addEventListener('keydown', (e) => {
     return enter(screen === 'join' ? 'connect' : 'create')
   }
   if (!$('#editor')) return
-  if (pictures(view.settings.pool) && e.key !== 'Backspace') return
+  if (e.key === 'Enter' && e.target.matches?.('button:focus-visible')) return
+  if (pictures(view.settings.pool) && !['Backspace','Delete','Enter'].includes(e.key)) return
   if (e.key === 'Enter') {
     e.preventDefault()
     if (!e.repeat) submitCode()
   } else if (
-    e.key === 'Backspace' ||
+    e.key === 'Backspace' || e.key === 'Delete' ||
     (e.key.length === 1 && availableKeys().includes(normalize(e.key)) && e.key !== ' ')
   ) {
     e.preventDefault()
@@ -1342,8 +1377,11 @@ document.addEventListener('paste', (e) => {
   if (pictures(view.settings.pool)) return
   const value = e.clipboardData.getData('text')
   if (!valid(value, view.settings, availableKeys())) return error('badCode')
-  entry = normalize(value)
-  focusIndex = null
+  const code = normalize(value)
+  if ([...draft.locked].some(i => code[i] !== draft.cells[i])) {
+    return toast(t('The pasted code changes a locked position.', 'Η επικόλληση αλλάζει κλειδωμένη θέση.'))
+  }
+  draft.fill(code)
   updateInput()
 })
 document.addEventListener('click', async (e) => {
@@ -1372,6 +1410,9 @@ document.addEventListener('click', async (e) => {
       break
     case 'preferences':
       preferences()
+      break
+    case 'chat':
+      if (view && !local && net.chatSupported) chat.open()
       break
     case 'help':
       help()
@@ -1568,34 +1609,36 @@ document.addEventListener('click', async (e) => {
       break
     case 'retry':
       if (pending || secretSetup) break
-      entry = me().history.at(-1)?.guess ?? ''
-      focusIndex = null
+      draft.fill(me().history.at(-1)?.guess ?? '')
       updateInput()
       break
     case 'slot': {
       if (pending) break
-      const i = Math.min(Number(value), entry.length)
-      if (!secretSetup && focusIndex !== null && focusIndex < entry.length && i < entry.length) {
-        const chars = [...entry]
-        chars[i] = entry[focusIndex]
-        chars[focusIndex] = entry[i]
-        entry = chars.join('')
-        focusIndex = null
-      } else focusIndex = i
+      if (!draft.select(Number(value))) {
+        updateInput()
+        toast(t('Tap the lock below to unlock this position.', 'Πάτα το λουκέτο για να ξεκλειδώσεις τη θέση.'))
+        break
+      }
       updateInput()
       break
     }
+    case 'pin':
+      if (pending || secretSetup) break
+      draft.toggle(Number(value))
+      updateInput()
+      break
     case 'mask':
       blind = !blind
       updateInput()
       break
     case 'reset':
-      resetEntry()
+      if (pending) break
+      draft.clear()
       updateInput()
       break
     case 'random':
-      entry = generate(view.settings)
-      focusIndex = null
+      if (pending) break
+      draft.fill(generate(view.settings))
       updateInput()
       break
     case 'start':

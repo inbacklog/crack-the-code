@@ -261,7 +261,7 @@ try {
     await p.page.locator('.person').filter({ hasText: host.name }).locator('.avatar-art').waitFor()
     await fit(p, 'lobby')
   }
-  await configure(host, { target: 2, visibility: 'semi', rotation: 'next' })
+  await configure(host, { mode: 'free', target: 2, visibility: 'semi', rotation: 'next' })
   await start(host, '5832', players)
   await checkPad(alex, '2358', '9')
   await checkPad(bea, '2358', '1')

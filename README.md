@@ -11,13 +11,19 @@ Open **How to play** for illustrated examples, or try **Practice game** on the h
 For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
 
 1. Create a room with a nickname and choose one of 20 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
-2. Choose the alphabet, length, number of wins needed and how the dealer changes. For a quick first game, try four digits and free-for-all.
+2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
 3. Select **Set code & start**, enter a secret or generate one, then press **Start game** when friends have joined. Choose a computer dealer if everyone wants to guess.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
 **Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 20 avatar και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
 Πάτα **Βάλε κωδικό και ξεκίνα** και μετά **Έναρξη παρτίδας**. Μόλις τελειώσει η αντίστροφη μέτρηση, ανοίγουν τα πληκτρολόγια όλων. Στην **Εύκολη** δυσκολία με κωδικό `5832`, η παρέα θα δει μόνο τα πλήκτρα `2`, `3`, `5` και `8`. Με `5115` θα δει μόνο το `1` και το `5`. Η **Μέτρια** προσθέτει έως 2 τυχαία πλήκτρα και η **Δύσκολη** έως 5. Στη ρύθμιση **Για ειδικούς** εμφανίζονται όλα τα πλήκτρα. Κάθε παίκτης μπορεί να επαναφέρει την προηγούμενη προσπάθεια και να πατήσει δύο γεμάτα κουτάκια για να αλλάξουν θέση.
+
+Στα νέα δωμάτια παίζετε **Με γύρους**, χωρίς χρονικό όριο, με στόχο τις 3 νίκες και αλλαγή dealer μετά από κάθε παρτίδα. Το ✓ στο avatar δείχνει ποιος έχει υποβάλει προσπάθεια. Όταν παίξουν όλοι οι συνδεδεμένοι παίκτες, βλέπετε μαζί τα σκορ. Οι προσπάθειες μένουν κρυφές από τους άλλους παίκτες. Όλοι όσοι βρουν τη λύση στον ίδιο γύρο παίρνουν από έναν πόντο.
+
+Πάτα οποιαδήποτε θέση για να συμπληρώσεις, να αλλάξεις ή να διαγράψεις το σύμβολό της. Με το λουκέτο κάτω από κάθε σύμβολο το κρατάς για τις επόμενες προσπάθειες, ακόμη και μετά τον **Καθαρισμό**. Ξαναπάτα το λουκέτο για να το αλλάξεις. Είναι δική σου εκτίμηση και δεν επιβεβαιώνει αν πέτυχες τη θέση.
+
+Πάτα το συννεφάκι πάνω αριστερά για τη **Συνομιλία δωματίου**. Τα μηνύματα τα βλέπουν όλοι όσοι είναι συνδεδεμένοι στο ίδιο δωμάτιο, μαζί και οι θεατές. Με την έξοδο ή ανανέωση καθαρίζει η δική σου συνομιλία.
 
 Στείλε μια αντίδραση με emoji κατά την παρτίδα ή στο βάθρο. Τα **Στατιστικά παρέας** κρατούν τις νίκες, τον μέσο όρο προσπαθειών και την ταχύτερη λύση στο ίδιο δωμάτιο. Αν χαθεί η σύνδεση, κράτησε ανοιχτή την ίδια καρτέλα για να επιστρέψεις στη θέση σου.
 
@@ -58,7 +64,7 @@ The default remains Easy with scores visible and other players’ guesses hidden
 | Mode | How it works |
 | --- | --- |
 | Free-for-all | Guess independently. The first correct guess received by the server wins. |
-| Rounds | Submit once each. Scores appear together when everyone online has submitted or time runs out. All correct players win. |
+| Rounds (default) | Submit once each. Scores appear together when everyone online has submitted or time runs out. All correct players win. |
 | Turns | Guess in seating order. Disconnected players are skipped. The optional timer applies to each turn. |
 | Survival | The final allowed guess can still win. A miss on that guess eliminates the player. The default is six attempts. |
 
@@ -67,6 +73,9 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Difficulty** starts on Easy with one key per distinct character in the secret. Medium adds up to two randomly selected unused keys, Hard up to five. Expert shows the entire alphabet. The server chooses one keyboard per game in alphabet order. It stays the same for everyone, including players who reconnect.
 - **Player keyboards** unlock after a shared three-second countdown online. The server withholds the keys and refuses early guesses. The clocks start at zero when the countdown ends. The same rules apply to taps, typing, paste and direct submissions. With repeats on, each key can be used any number of times. No occurrence counts are sent. Tap **Last guess** to reuse a guess, then tap two filled boxes to swap them.
 - **Reactions** let anyone in an online game send a quick emoji during play or at the reveal, once every two seconds.
+- **Round progress** shows who has submitted, even with private scores. The host can set an optional timer. Disconnecting before submitting takes you out of the wait count. A guess already submitted still counts during a disconnect.
+- **Position locks** are private reminders. Select any box and type or erase without shifting other boxes. Use the padlock below a filled position to keep it across guesses or clear it by unlocking first. Locks never confirm correctness. Each local player has a separate draft. Locks disappear on refresh, exit or a new game.
+- **Room chat** opens from the speech bubble at the top of an online room. Everyone connected, spectators included, receives new messages. Each tab keeps its most recent 60 messages in memory until refresh or exit. The server validates and rate-limits short plain text (up to 240 UTF-16 units), attaches the sender’s seat and broadcasts only within the room. Chat is excluded from saved snapshots, replays and result images.
 - **Podium and session stats** show the first three places, including ties. Winners share first place. Others rank by best result, then fewest attempts. The stats count completed games as a competitor, wins, average attempts per game and fastest correct submission excluding pauses. Players keep their records across series in the same room.
 - **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
@@ -143,6 +152,8 @@ For a browser check, run the game locally and make Playwright and its Chromium b
 Run `node tests/offline.mjs` to check Solo, Greek mobile Pass & Play, private notes and local image export after an offline refresh. Run `node tests/party.mjs` for the tournament and optional rules, and `node tests/pictures.mjs` for a bilingual room using color and animal codes. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. This last test requires a server URL instead of a static Pages URL.
 
 Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, achievement collection, favorite rules, help buttons, turn alerts and rematches. Browser installation and notification permission are simulated so the test cannot install software or request real OS permissions.
+
+Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits and locks, shared wins and bilingual room chat in three separate browser profiles.
 
 ## Credits
 

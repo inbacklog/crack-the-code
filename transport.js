@@ -1,4 +1,12 @@
-// A tab holds only its own seat token and the already-filtered game view.
+// One line of plain text, bounded in the same units as input maxlength.
+// Permit joined emoji, but discard invisible-only messages and bidi overrides.
+export function chatText(value) {
+  if (typeof value !== 'string' || value.length > 240 ||
+      /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(value) ||
+      !/[\p{L}\p{N}\p{S}\p{P}]/u.test(value)) return '';
+  return value.trim();
+}
+
 function endpoint(value) {
   const url = new URL(value || '/ws', globalThis.location?.href);
   if (url.protocol === 'http:') url.protocol = 'ws:';
@@ -100,6 +108,7 @@ export class Connection {
         case 'welcome': {
           clearTimeout(this.timeout);
           this.attempt = 0;
+          this.chatSupported = packet.chat === true;
           this.code = packet.code;
           this.hello = { op: 'resume', code: packet.code, token: packet.token };
           session(this.url, packet.code, packet.token);
@@ -123,6 +132,12 @@ export class Connection {
         case 'ack':
           this.pending.delete(packet.seq);
           if (packet.error) this.onError(packet.error);
+          break;
+        case 'chat':
+          this.onChat?.(packet.message);
+          break;
+        case 'chatError':
+          this.onChatError?.(packet.error);
           break;
         case 'closed':
           this.finish(packet.error);
@@ -151,6 +166,23 @@ export class Connection {
     this.change('reconnecting');
     const delay = Math.min(8000, 350 * 2 ** this.attempt++) * (0.8 + Math.random() * 0.4);
     this.retry = setTimeout(() => this.connect(), delay);
+  }
+
+  // Never queue a message for replay. A stale connection must not leak a
+  // previous room's conversation, or reset an in-flight game's pending input.
+  chat(value) {
+    const text = chatText(value);
+    if (!text) {
+      this.onChatError?.('badChat');
+      return false;
+    }
+    if (!this.view || !this.chatSupported || this.status !== 'connected' ||
+        this.socket?.readyState !== WebSocket.OPEN) {
+      this.onChatError?.('network');
+      return false;
+    }
+    this.socket.send(JSON.stringify({ op: 'chat', text }));
+    return true;
   }
 
   send(action) {

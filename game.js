@@ -4,9 +4,9 @@
 export const defaults = Object.freeze({
   length: 4, pool: 'numbers', custom: 'ABC123', repeats: true, difficulty: 'easy',
   tournament: false, dealerChallenge: false, streaks: false, achievements: false, surprise: false,
-  mode: 'free', attempts: 0, roundTime: 0, gameTime: 0,
+  mode: 'round', attempts: 0, roundTime: 0, gameTime: 0,
   cooldown: 0, duplicates: true, maxPlayers: 12, spectators: true,
-  lateJoin: false, target: 1, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false
+  lateJoin: false, target: 3, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false
 })
 
 export const reactions = Object.freeze(['👏', '🔥', '🎉', '😄', '🤯', '🤝'])
@@ -623,6 +623,12 @@ export class Game {
       ranks.set(p.id, place)
       if (ended && place <= 3 && p.history.length) podium.push(p.id)
     })
+    // Keep sealed submissions in the count if a player disconnects after guessing.
+    // Only the seat and submission flag are shared, even in a private room.
+    const roundProgress = this.settings.mode === 'round' && ['playing', 'paused'].includes(this.phase)
+      ? this.competitors.filter(p => !this.exhausted(p) && (p.online || p.pending))
+        .map(p => ({ id: p.id, submitted: !!p.pending }))
+      : null
     const players = [...this.players.values()].map(p => {
       const own = id === p.id
       const visible = own || !hidden
@@ -667,7 +673,7 @@ export class Game {
       settings: { ...this.settings }, countingDown: this.countingDown,
       choices: this.countingDown ? '' : this.choices, locked: this.locked, now,
       reaction: this.reaction && now - this.reaction.at < reactionLifetime ? { ...this.reaction } : null,
-      podium,
+      podium, roundProgress,
       startedAt: this.startedAt + extra,
       elapsed: this.phase === 'lobby' ? 0 : Math.max(0, (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt),
       gameEnd: this.gameEnd ? this.gameEnd + extra : 0, roundEnd: this.roundEnd ? this.roundEnd + extra : 0,

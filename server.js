@@ -1,6 +1,7 @@
-// One Deno process owns every live room. Only game.view(id) goes to browsers.
+// One Deno process owns every live room. Only game.view(id) exposes game state.
 import { Game } from './game.js';
 import { roomStore } from './room-store.js';
+import { chatText } from './transport.js';
 
 const store = await roomStore();
 const rooms = new Map();
@@ -118,6 +119,21 @@ function broadcast(room) {
   }
 }
 
+// Ephemeral events use the authenticated socket's seat, never fields supplied
+// by the sender. No game mutation, Redis write, replay or shared message log.
+function chat(room, seat, value, at) {
+  const sender = room.game.players.get(seat.id);
+  if (!sender?.online) return;
+  if (throttle(seat.chatBudget ??= {}, 5, 1000)) {
+    return send(seat.socket, { op: 'chatError', error: 'rateLimit' });
+  }
+  const text = chatText(value);
+  if (!text) return send(seat.socket, { op: 'chatError', error: 'badChat' });
+  const { id, name, avatar } = sender;
+  const packet = { op: 'chat', message: { id, name, avatar, text, at } };
+  for (const recipient of room.seats.values()) send(recipient.socket, packet);
+}
+
 function errorCode(error) {
   return /^[a-z][A-Za-z]{0,32}$/.test(error?.message) ? error.message : 'badRequest';
 }
@@ -165,13 +181,14 @@ function attach(socket) {
     clearTimeout(handshake);
     room.activeAt = Date.now();
     await commit(room);
-    send(socket, { op: 'welcome', code: room.code, token: seat.token, seq: seat.seq, error: seat.error });
+    send(socket, { op: 'welcome', code: room.code, token: seat.token, seq: seat.seq, error: seat.error, chat: true });
     broadcast(room);
   }
 
   async function handle(message, receivedAt) {
     if (seat?.socket !== socket || rooms.get(code) !== room || !room.seats.has(seat.id)) return;
     if (message.op === 'ping') return send(socket, { op: 'pong' });
+    if (message.op === 'chat') return chat(room, seat, message.text, receivedAt);
     if (message.op === 'leave') {
       room.game.leave(seat.id);
       room.seats.delete(seat.id);

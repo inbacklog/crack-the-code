@@ -168,7 +168,7 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
   return `<div class="rule-body"><fieldset class="game-rules"${readOnly ? ' data-readonly' : ''}${local ? ' data-local' : ''}${solo ? ' data-solo' : ''}>
     ${readOnly ? '' : `<div class="rule-presets" role="group" aria-label="${t('Quick settings', 'Γρήγορες ρυθμίσεις')}">
       ${preset('party', 'users', t('Easy party', 'Παρέα'),
-        t('Four digits, player dealer, no time limit.', 'Τέσσερα ψηφία, παίκτης ως dealer, χωρίς χρονικό όριο.'))}
+        t('Four digits, rounds, three wins, no timer.', 'Τέσσερα ψηφία, με γύρους, τρεις νίκες, χωρίς χρονόμετρο.'))}
       ${preset('speed', 'clock', t('Speed race', 'Σπριντ'),
         t('Four digits, computer dealer, 60 seconds.', 'Τέσσερα ψηφία, αυτόματος dealer, 60 δευτερόλεπτα.'))}
       ${preset('tournament', 'cup', t('Tournament', 'Τουρνουά'),
@@ -483,8 +483,9 @@ export function bindSettings(form, t = en => en) {
     const preset = button.dataset.preset
     const speed = preset === 'speed', cycle = preset === 'tournament'
     const values = {
-      length: 4, pool: 'numbers', difficulty: 'easy', auto: speed, rotation: 'next', target: 1,
-      mode: cycle ? 'round' : rules.hasAttribute('data-local') ? 'turn' : 'free',
+      length: 4, pool: 'numbers', difficulty: 'easy', auto: speed, rotation: 'next',
+      target: speed ? 1 : defaults.target,
+      mode: speed ? (rules.hasAttribute('data-local') ? 'turn' : 'free') : 'round',
       tournament: cycle, dealerChallenge: false, surprise: false,
       cooldown: 0, duplicates: true, gameTime: speed ? 60 : 0, roundTime: 0, attempts: 0,
     }

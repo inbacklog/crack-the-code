@@ -86,6 +86,8 @@ try {
     await click(player, 'close')
 
     await enter(player, [secret[1], secret[0], ...secret.slice(2)], art, repeats)
+    await player.locator('[data-act=pin]').nth(2).tap()
+    assert.equal(await player.locator('#input .pinned ' + art).count(), 1)
     await click(player, 'guess')
     for (const page of [dealer, player]) {
       const row = page.locator('#history .record').first()
@@ -93,6 +95,8 @@ try {
       assert.equal(await row.locator(art).count(), 4)
       assert.equal((await row.locator('strong').innerText()).trim(), '2/4')
     }
+    assert.equal(await player.locator('#input .pinned ' + art).count(), 1)
+    assert.equal(await player.locator('#input ' + art).count(), 1)
     await click(player, 'retry')
     await snap(player, pool)
     await player.locator('[data-act="slot"]').nth(0).click()
