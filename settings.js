@@ -6,6 +6,8 @@ const names = {
   english: ['English A–Z', 'Αγγλικά A–Z'],
   greek: ['Greek Α–Ω', 'Ελληνικά Α–Ω'],
   mixed: ['A–Z + 0–9', 'A–Z + 0–9'],
+  colors: ['Colors', 'Χρώματα'],
+  animals: ['Animals', 'Ζωάκια'],
   custom: ['Custom', 'Δικά σου'],
   easy: ['Easy', 'Εύκολη'],
   medium: ['Medium', 'Μέτρια'],
@@ -34,7 +36,7 @@ function escapeAttribute(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 }
 
-export function settingsForm(settings, t, local = false, readOnly = false) {
+export function settingsForm(settings, t, local = false, readOnly = false, solo = false) {
   const s = { ...defaults, ...settings }
   const field = (key, title, input) =>
     `<label class="rule-field rule-${key}"><span>${title}</span>${input}</label>`
@@ -57,7 +59,7 @@ export function settingsForm(settings, t, local = false, readOnly = false) {
     `<button type="button" data-preset="${name}" aria-pressed="false" title="${description}">
       ${icon(image, 20)}${title}</button>`
 
-  return `<fieldset class="game-rules"${readOnly ? ' disabled' : ''}${local ? ' data-local' : ''}>
+  return `<fieldset class="game-rules"${readOnly ? ' disabled' : ''}${local ? ' data-local' : ''}${solo ? ' data-solo' : ''}>
     ${readOnly ? '' : `<div class="rule-presets" role="group" aria-label="${t('Quick settings', 'Γρήγορες ρυθμίσεις')}">
       ${preset('party', 'users', t('Easy party', 'Παρέα'),
         t('Four digits, player dealer, no time limit.', 'Τέσσερα ψηφία, παίκτης ως dealer, χωρίς χρονικό όριο.'))}
@@ -68,7 +70,7 @@ export function settingsForm(settings, t, local = false, readOnly = false) {
       <small role="status"></small>
     </div>`}
     <div class="rule-grid">
-      ${select('pool', t('Characters', 'Χαρακτήρες'), ['numbers', 'english', 'greek', 'mixed', 'custom'])}
+      ${select('pool', t('Characters', 'Χαρακτήρες'), ['numbers', 'colors', 'animals', 'english', 'greek', 'mixed', 'custom'])}
       ${select('length', t('Code length', 'Μήκος κωδικού'), [2,3,4,5,6,7,8,9,10])}
       ${field('custom', t('Your alphabet · 2–64 distinct characters', 'Δώσε 2–64 διαφορετικούς χαρακτήρες'),
         `<input name="rule-custom" type="text" maxlength="256" autocomplete="off" spellcheck="false"
@@ -119,8 +121,8 @@ export function settingsForm(settings, t, local = false, readOnly = false) {
         data-default="${t('A two-minute timer is set. Adjust the limits below.', 'Ο χρόνος ορίστηκε στα 2 λεπτά. Άλλαξε τα όρια παρακάτω.')}"
         data-required="${t('Set a game time or attempt limit below.', 'Όρισε χρόνο παρτίδας ή όριο προσπαθειών παρακάτω.')}"></small>
       ${toggle('surprise', t('Surprise round', 'Γύρος έκπληξη'))}
-      <small>${t('Each game gets a random difficulty and 3–6 characters from digits, English, Greek or a mix of English and digits.',
-        'Σε κάθε παρτίδα η δυσκολία αλλάζει τυχαία. Παίζετε με 3–6 χαρακτήρες από αριθμούς, ελληνικά, αγγλικά ή αγγλικά μαζί με αριθμούς.')}</small>
+      <small>${t('Each game gets a random difficulty and 3–6 digits, letters, mixed characters, colors or animals.',
+        'Τυχαία δυσκολία σε κάθε παρτίδα με 3–6 αριθμούς, γράμματα, συνδυασμούς γραμμάτων και αριθμών, χρώματα ή ζωάκια.')}</small>
       ${toggle('achievements', t('Achievements', 'Επιτεύγματα'))}
       <small>${t('Earn special titles as you play.', 'Κέρδισε ξεχωριστούς τίτλους παίζοντας.')}</small>
       ${toggle('streaks', t('Win streaks', 'Σερί νικών'))}

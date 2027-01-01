@@ -1,10 +1,12 @@
 # Crack the Code
 
-[**Play in your browser**](https://inbacklog.github.io/crack-the-code/) · English and Greek · 2–32 players · No account or installation
+[**Play in your browser**](https://inbacklog.github.io/crack-the-code/) · English and Greek · Solo or 2–32 players · No account or installation
 
 One player sets a secret. Everyone else races to find its order. On **Easy**, the default, a secret of `5832` gives players four keys, `2`, `3`, `5` and `8`. The only clue after a guess is **how many characters are exactly in place**. Guessing `5328` scores **1/4**, `5823` scores **2/4**, and `2385` scores **0/4**.
 
 ## Start a game
+
+For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
 
 1. Create a room with a nickname and choose one of 20 avatars. Share the six-character room code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. Choose the alphabet, length, number of wins needed and how the dealer changes. For a quick first game, try four digits and free-for-all.
@@ -19,6 +21,8 @@ One player sets a secret. Everyone else races to find its order. On **Easy**, th
 
 Η **Επανάληψη χαρακτήρων** στις ρυθμίσεις ισχύει και για τον dealer και για τους παίκτες. Όταν την κλείσεις, κάθε πλήκτρο κλειδώνει μετά τη χρήση και ξεκλειδώνει με τη διαγραφή. Η «Επανάληψη ίδιου κωδικού» αφορά την υποβολή μιας ολόκληρης προηγούμενης προσπάθειας.
 
+Για ατομικό παιχνίδι πάτα **Σόλο**, διάλεξε κατηγορία και πάτα **Έναρξη παρτίδας**. Με παρέα, θα βρεις τις νέες κατηγορίες **Χρώματα** και **Ζωάκια** στις **Ρυθμίσεις παιχνιδιού → Χαρακτήρες**. Κάθε χρώμα έχει διαφορετικό σύμβολο για να ξεχωρίζει. Οι εικόνες εμφανίζονται και στις σημειώσεις και στο ιστορικό.
+
 Στις **Ρυθμίσεις παιχνιδιού** επίλεξε **Παρέα**, **Σπριντ** ή **Τουρνουά** και πάτα **Αποθήκευση**. Στο τουρνουά κάθε παίκτης γίνεται dealer μία φορά. Για να μπορεί να πάρει πόντο και ο dealer αν κανείς δεν βρει τη λύση, άνοιξε την **Πρόκληση για τον dealer** και διάλεξε χρόνο ή όριο προσπαθειών. Προαιρετικά ενεργοποίησε γύρους έκπληξη, επιτεύγματα και σερί νικών.
 
 Κατά την παρτίδα, πάτα **Σημειώσεις μου** και διάλεξε θέση για να σημειώσεις πιθανούς χαρακτήρες. Στο τέλος πάτα **Κοινοποίηση αποτελεσμάτων** για προεπισκόπηση, αποθήκευση ή αποστολή της εικόνας μέσω της συσκευής σου.
@@ -29,7 +33,7 @@ The default remains Easy with scores visible and other players’ guesses hidden
 
 - **Tournament** locks the roster and rules at the first start. Each participant deals once, in seat order, starting with the chosen dealer. Only tournament points decide the result. Tied high scorers share the title. No title is awarded at zero points. Spectators can still watch if enabled. Everyone must be online before each game. A temporary disconnect preserves the seat. A permanent departure or removal cancels the tournament. The host can stop it between games. Room points carry over.
 - **Dealer Challenge** awards the human dealer a point if nobody cracks the code before the game timer expires or everyone uses all attempts. The default limit is two minutes if no limit is set. A correct sealed guess takes precedence. Manual stops give the dealer no point. In a tournament an unfinished deal with no winner is replayed.
-- **Surprise round** selects the difficulty, length (3–6) and alphabet (digits, English, Greek or English plus digits) for each game. A human dealer can still enter the secret. Turning surprise off restores the manual selections.
+- **Surprise round** selects the difficulty, length (3–6) and category (digits, English, Greek, English plus digits, colors or animals) for each game. A human dealer can still enter the secret. Turning surprise off restores the manual selections.
 - **Achievements** include Lucky Shot for a first-try win, Speed Demon for solving in under ten seconds, Comeback King for winning on the last of at least two attempts and Vault Keeper for a Dealer Challenge win.
 - **Win streaks** appear beside the nickname at two or more consecutive wins. Ordinary dealer turns are skipped. The best streak and collected titles appear in session stats.
 - **My notes** stores possible characters for each position in tab memory only. Each player gets a separate scratchpad in Pass & Play. Refreshing, leaving or starting another game clears notes.
@@ -44,7 +48,8 @@ The default remains Easy with scores visible and other players’ guesses hidden
 | Turns | Guess in seating order. Disconnected players are skipped. The optional timer applies to each turn. |
 | Survival | The final allowed guess can still win. A miss on that guess eliminates the player. The default is six attempts. |
 
-- **Codes** contain 2–10 characters from digits, English, Greek, English plus digits, or a custom pool. Leading zeroes count. Input is uppercased and accents are removed. Repeated characters within a code and resubmitting a previous guess are separate settings.
+- **Codes** contain 2–10 symbols from digits, English, Greek, English plus digits, colors, animals or a custom pool. Leading zeroes count. Input is uppercased and accents are removed. Repeated characters within a code and resubmitting a previous guess are separate settings.
+- **Picture codes** use 12 colors with distinct shapes or 12 illustrated animals. Tap the picture keys to create a secret or guess. Each picture is one symbol. The same images appear in notes, attempts and the final reveal. Players using different interface languages see the same pictures and keyboard order.
 - **Difficulty** starts on Easy with one key per distinct character in the secret. Medium adds up to two randomly selected unused keys, Hard up to five. Expert shows the entire alphabet. The server chooses one keyboard per game in alphabet order. It stays the same for everyone, including players who reconnect.
 - **Player keyboards** unlock after a shared three-second countdown online. The server withholds the keys and refuses early guesses. The clocks start at zero when the countdown ends. The same rules apply to taps, typing, paste and direct submissions. With repeats on, each key can be used any number of times. No occurrence counts are sent. Tap **Last guess** to reuse a guess, then tap two filled boxes to swap them.
 - **Reactions** let anyone in an online game send a quick emoji during play or at the reveal, once every two seconds.
@@ -53,7 +58,9 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
 - **Roles** stay separate. The host can lock the room, remove players and control admission. Ready status is advisory. The host or dealer can edit rules in the lobby, pause, resume or end play. The human dealer starts the game and cannot change the active secret. Keep the same dealer, rotate in order, choose the winner or pick randomly. You can also transfer the role in the lobby.
 
-## Share one device
+## Offline play
+
+After an initial online load, **Solo** works offline with all six built-in categories and additional custom sets in settings. You can play again on the same device, adjust timers or attempts and track your stats. Refreshing ends the local session.
 
 Open the page while online, choose **Pass & Play**, add the players and pass the device at each privacy screen. Once the game has loaded, shared play works offline. Even free-for-all uses one guess at a time on one device. The device holds the secret in memory, so play with people you trust. Refreshing ends the local session.
 
@@ -119,7 +126,7 @@ The restart test uses real Deno processes with a local Redis protocol fixture. T
 
 For a browser check, run the game locally and make Playwright and its Chromium browser available, or set `BROWSER_PATH` to an installed Chromium-based browser. Run `node tests/browser.mjs` to play two games in three independent sessions including mobile profiles. Set `EXTENDED=1` for a full disconnect and recovery, a fourth tablet profile and three more games covering all difficulty levels. Set `BASE_URL` to test a hosted copy.
 
-Run `node tests/offline.mjs` to check a Greek mobile game, private notes and local image export after an offline refresh. Run `node tests/party.mjs` for the tournament and optional rules. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. This last test requires a server URL instead of a static Pages URL.
+Run `node tests/offline.mjs` to check Solo, Greek mobile Pass & Play, private notes and local image export after an offline refresh. Run `node tests/party.mjs` for the tournament and optional rules, and `node tests/pictures.mjs` for a bilingual room using color and animal codes. Run `node tests/capacity.mjs` to check one 32-seat room on a server you control. This last test requires a server URL instead of a static Pages URL.
 
 ## Credits
 

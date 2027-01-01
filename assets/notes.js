@@ -1,4 +1,5 @@
 import { icon } from '../icons.js'
+import { pictures, pictureName, picture } from './pictures.js'
 
 // Keep separate scratchpads for players sharing a device. Nothing leaves the
 // tab, and starting a new game drops the previous game's notes for all seats.
@@ -11,7 +12,9 @@ export function clearNotes() {
 }
 
 export function openNotes(container, view, t) {
-  const { me, choices, settings: { length } } = view
+  const { me, choices, settings: { length, pool } } = view
+  const visual = pictures(pool)
+  const name = key => visual ? pictureName(pool, key, t) : key
   if (game !== view.game) {
     clearNotes()
     game = view.game
@@ -57,7 +60,11 @@ export function openNotes(container, view, t) {
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset.noteKey = symbol
-    button.textContent = symbol
+    if (visual) {
+      button.innerHTML = picture(pool, symbol)
+      button.setAttribute('aria-label', name(symbol))
+      button.title = name(symbol)
+    } else button.textContent = symbol
     button.onclick = () => {
       const marks = pad.marks[pad.active]
       if (marks.has(symbol)) marks.delete(symbol)
@@ -77,8 +84,10 @@ export function openNotes(container, view, t) {
     tabs.forEach((tab, i) => {
       const selected = symbols.filter(symbol => pad.marks[i].has(symbol))
       const preview = selected.length > 3 ? `×${selected.length}` : selected.join('') || '–'
-      tab.lastElementChild.textContent = preview
-      tab.setAttribute('aria-label', [positionName(i), ...selected].join(', '))
+      if (visual && selected.length && selected.length <= 3) {
+        tab.lastElementChild.innerHTML = selected.map(key => picture(pool,key)).join('')
+      } else tab.lastElementChild.textContent = preview
+      tab.setAttribute('aria-label', [positionName(i), ...selected.map(name)].join(', '))
       tab.setAttribute('aria-pressed', i === pad.active)
     })
     const marks = pad.marks[pad.active]

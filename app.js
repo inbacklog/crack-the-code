@@ -2,6 +2,7 @@ import { alphabet, Game, generate, normalize, reactions, valid } from './game.js
 import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
 import { openNotes, clearNotes } from './assets/notes.js'
 import { resultsImage } from './assets/results.js'
+import { pictures, picture, pictureName } from './assets/pictures.js'
 import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
 import { city, icon } from './icons.js'
@@ -35,6 +36,8 @@ const title = (text) => `title="${esc(text)}" aria-label="${esc(text)}"`
 const tool = (act, img, text, extra = '') => btn(act, icon(img), 'tool', title(text) + ' ' + extra)
 const primary = (act, text, img = 'check', attr = '') => btn(act, icon(img) + text, 'big gold', attr)
 const passTitle = () => t('Pass & Play', 'Στην ίδια συσκευή')
+const soloTitle = () => t('Solo', 'Σόλο')
+const solo = () => local?.players.size === 1
 const settingsTitle = () => t('Game settings', 'Ρυθμίσεις παιχνιδιού')
 const how = () => t('How to play', 'Πώς παίζεται')
 const codeTitle = () => t('Room code', 'Κωδικός δωματίου')
@@ -175,7 +178,7 @@ function help() {
         'Ο dealer βάζει έναν κωδικό. Στην εύκολη δυσκολία βλέπεις μόνο τους χαρακτήρες του, μία φορά τον καθένα. Στη μέτρια βλέπεις έως 2 επιπλέον πλήκτρα, στη δύσκολη έως 5. Οι ειδικοί παίζουν με όλα τα πλήκτρα. Κάθε προσπάθεια δείχνει μόνο πόσοι χαρακτήρες είναι στη σωστή θέση.',
       )
     }</p>
-  <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4)}
+  <div class="sample"><small>${t('Example secret', 'Παράδειγμα κωδικού')}</small>${slots('5832', 4, false, 'numbers')}
   <p>${t('Pick a guess to see its score.', 'Διάλεξε μια προσπάθεια για να δεις το σκορ.')}</p>
   <div class="row center">${
       ['2385', '5328', '5823', '5832'].map((n) => btn('example', n, 'mini', `data-value="${n}"`)).join('')
@@ -244,7 +247,8 @@ function home() {
     ${mainButton('create', 'create', t('Create room', 'Νέο δωμάτιο'), 'gold')}
     ${mainButton('join', 'enter', t('Join room', 'Μπες σε δωμάτιο'), 'purple')}
     <div class="or">${t('or', 'ή')}</div>
-    ${mainButton('offline', 'phone', passTitle(), 'navy')}</div>`}
+    <div class="local-modes">${btn('solo', icon('user', 21) + soloTitle(), 'big navy')}
+      ${btn('offline', icon('phone', 21) + passTitle(), 'big navy')}</div></div>`}
   return `<section class="home ${screen}"><div class="hero"><img src="assets/heist.webp" alt="Crack the Code" width="1254" height="1254" fetchpriority="high"></div><div class="menu">${body}</div></section>`
 }
 
@@ -396,6 +400,7 @@ function roster() {
 }
 function lobby() {
   const s = view.settings, can = canStart()
+  if (solo()) return soloLobby(s)
   const details = [
     [t('Code', 'Κωδικός'), `${s.length} × ${label(s.pool, t)}`],
     [t('Difficulty', 'Δυσκολία'), label(s.difficulty || 'easy', t)],
@@ -439,18 +444,22 @@ function lobby() {
     ${statsLink()}
   </section></div>`
 }
-function slots(value, length, edit = false) {
-  return `<div class="slots" style="--count:${length}">${
+function slots(value, length, edit = false, pool = view?.settings.pool) {
+  const visual = pictures(pool)
+  return `<div class="slots${visual ? ' visual' : ''}" style="--count:${length}">${
     list(length, (i) => {
-      const v = esc(value[i] ? (edit && blind ? '•' : value[i]) : '')
+      const key = value[i]
+      const visible = visual && key && !(edit && blind)
+      const v = visible ? picture(pool, key) : esc(key ? (edit && blind ? '•' : key) : '')
+      const desc = visible ? pictureName(pool, key, t) : ''
       return edit
         ? btn(
           'slot',
           v,
           `slot ${(focusIndex ?? value.length) === i ? 'cursor' : ''}`,
-          `data-value="${i}" aria-label="${t('Character', 'Χαρακτήρας')} ${i + 1}"`,
+          `data-value="${i}" aria-label="${t('Position', 'Θέση')} ${i + 1} ${esc(desc)}"`,
         )
-        : `<span class="slot">${v}</span>`
+        : `<span class="slot" ${desc ? 'role="img" ' + title(desc) : ''}>${v}</span>`
     })
   }</div>`
 }
@@ -471,7 +480,8 @@ function editor(dealing) {
   if (!letters) {
     return `<p>${t('Refresh to load the new keyboard.', 'Ανανέωσε τη σελίδα για το νέο πληκτρολόγιο.')}</p>`
   }
-  const columns = letters.length <= 5
+  const visual = pictures(s.pool)
+  const columns = visual && letters.length > 10 ? 4 : letters.length <= 5
     ? letters.length
     : letters.length <= 20
     ? Math.ceil(letters.length / 2)
@@ -483,8 +493,9 @@ function editor(dealing) {
     s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')
   }</div>
     <div id="input">${slots(entry, s.length, true)}</div>
-    <div class="pad ${letters.length <= 10 ? 'numeric' : ''}" style="--keys:${columns}">${
-    [...letters].map((c) => btn('key', esc(c), 'key', `data-value="${esc(c)}"`)).join('')
+    <div class="pad ${visual ? 'visual' : letters.length <= 10 ? 'numeric' : ''}" style="--keys:${columns}">${
+    [...letters].map(c => btn('key', visual ? picture(s.pool, c) : esc(c), 'key',
+      `data-value="${esc(c)}" ${visual ? title(pictureName(s.pool, c, t)) : ''}`)).join('')
   }</div>
     <div class="row edit-tools">${
     dealing
@@ -627,10 +638,16 @@ function board() {
   }
     </section>`
 }
+function historyCode(code) {
+  const pool = view.settings.pool
+  if (!pictures(pool)) return esc(code)
+  const names = [...code].map(key => pictureName(pool, key, t)).join(', ')
+  return `<span role="img" class="picture-code" ${title(names)}>${[...code].map(key => picture(pool,key)).join('')}</span>`
+}
 function historyPane() {
   const everyone = (!local && view.dealer === view.me) || view.settings.visibility === 'public' ||
     (view.phase === 'ended' && view.settings.revealHistory)
-  const personal = view.me !== view.dealer && !me().spectator && !(local && view.phase === 'ended')
+  const personal = view.me !== view.dealer && !me().spectator && !(local && !solo() && view.phase === 'ended')
   const winnersOnly = !everyone && !view.dealerWin && view.phase === 'ended' && view.winners.length > 0
   if (!personal && !everyone && !winnersOnly) return ''
   const mine = personal && ((!everyone && !winnersOnly) || showing === 'mine')
@@ -659,7 +676,7 @@ function historyPane() {
       `<div class="line record ${h.winning ? 'winning' : ''}">
       <span>${h.winning ? icon('cup', 16) : ''} ${
         mine ? '#' + h.n : esc(h.player.name) + (h.winning ? ' #' + h.n : '')
-      }</span><b>${esc(h.guess)}</b><strong>${h.score === null ? '…' : ratio(h.score)}</strong></div>`
+      }</span><b>${historyCode(h.guess)}</b><strong>${h.score === null ? '…' : ratio(h.score)}</strong></div>`
     ).join('') ||
     `<p class="tiny">${t('Guesses will appear here.', 'Εδώ θα φαίνονται οι προσπάθειες.')}</p>`
   }</div></section>`
@@ -887,7 +904,7 @@ function playing() {
     }</h2>`}
   return `<div class="layout"><div class="stack">
     <section class="pane play center">${controls()}
-    <div class="play-detail">${label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}
+    <div class="play-detail">${solo() ? soloTitle() : label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}
       ${s.dealerChallenge ? ' · ' + t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer') : ''}</div>
       ${timers()}${
     p.latest != null && !local && !p.submitted
@@ -905,7 +922,8 @@ function ended() {
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   return `<div class="layout"><div class="stack">
     <section class="reveal pane center">${podium() || icon('unlock', 54)}
-    <h2>${view.winners.length ? names(view.winners) + '!' : t('No winner', 'Χωρίς νικητή')}</h2>
+    <h2>${solo() ? (view.winners.length ? t('Code cracked!', 'Το βρήκες!') : t('Game over', 'Τέλος παρτίδας'))
+      : view.winners.length ? names(view.winners) + '!' : t('No winner', 'Χωρίς νικητή')}</h2>
     ${view.dealerWin ? `<strong class="aqua">${t('The dealer defended the code!', 'Ο dealer κράτησε τον κωδικό μυστικό!')}</strong>` : ''}
     ${awards()}
     ${tournamentPanel()}
@@ -920,6 +938,7 @@ function ended() {
       ? primary(
         'again',
         view.tournament?.replay ? t('Replay this deal', 'Επανάληψη παρτίδας') :
+          solo() ? t('Play again', 'Παίξε ξανά') :
           view.champions.length || view.tournament?.finished ? t('Play again', 'Παίξτε ξανά') : t('Next game', 'Επόμενη παρτίδα'),
         'play',
       )
@@ -988,7 +1007,7 @@ function receive(next) {
     secretSetup = false
     dismiss()
     if (phaseChange) {
-      showing = next.phase === 'ended' ? 'all' : 'mine'
+      showing = next.phase === 'ended' && !solo() ? 'all' : 'mine'
       globalThis.scrollTo(0, 0)
     }
   } else if (pending && self(view).attempts !== self(next).attempts) resetEntry()
@@ -1026,6 +1045,43 @@ function status(s) {
   }
   if (s !== 'connected') render()
 }
+function newSolo() {
+  clearNotes()
+  const g = new Game()
+  const id = 'solo'
+  try {
+    g.join(id, nick.trim() || t('Player', 'Παίκτης'))
+    g.act(id, {type: 'settings', settings: {auto: true, visibility: 'private'}})
+    g.act(id, {type: 'avatar', avatar: face})
+    local = g
+    receive(g.view(id))
+  } catch (e) {
+    error(e.message)
+  }
+}
+
+function soloLobby(s) {
+  const pools = ['numbers','colors','animals','greek','english','mixed']
+  const sample = { numbers:'123', greek:'ΑΒΓ', english:'ABC', mixed:'A7Z' }
+  const options = pools.map(pool => {
+    const group = alphabet({pool})
+    const art = pictures(pool) ? [0,2,5].map(i => picture(pool, group[i])).join('') : sample[pool]
+    return btn('solo-pool', `<span aria-hidden="true">${art}</span>${label(pool,t)}`, '',
+      `data-value="${pool}" aria-pressed="${!s.surprise && s.pool===pool}"`)
+  }).join('')
+  return `<section class="pane solo solo-setup center">
+    <div class="line"><h3>${icon('user')}${soloTitle()}</h3>${playerFace(me())}</div>
+    <p>${t('Pick a set. The computer will choose a secret for you.',
+      'Διάλεξε κατηγορία. Ο υπολογιστής θα φτιάξει τον μυστικό κωδικό.')}</p>
+    <div class="solo-pools">${options}</div>
+    <p class="tiny">${s.surprise ? '🎲 ' : ''}${s.length} × ${label(s.pool,t)} · ${label(s.difficulty,t)}
+      · ${s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')}</p>
+    ${primary('start',startTitle(),'play')}
+    ${btn('rules',icon('sliders')+settingsTitle(),'big navy')}
+    ${statsLink()}
+  </section>`
+}
+
 function newLocal() {
   clearNotes()
   try {
@@ -1073,10 +1129,10 @@ function send(action) {
       ? action.id
       : local.host
     local.act(actor, action)
-    if (action.type === 'start') return handoff()
+    if (action.type === 'start' && !solo()) return handoff()
     if (action.type === 'guess') {
       resetEntry()
-      pass = { done: true }
+      if (!solo()) pass = { done: true }
     }
     if (local.phase === 'ended' || local.phase === 'lobby') pass = null
     receive(local.view(local.phase === 'lobby' ? local.host : view.me))
@@ -1120,7 +1176,7 @@ function rules() {
   const settings = edit ? { ...view.settings, ...view.manual } : view.settings
   modal(
     settingsTitle(),
-    `<form id="rules"><div class="rule-body">${settingsForm(settings, t, !!local, !edit)}</div>
+    `<form id="rules"><div class="rule-body">${settingsForm(settings, t, !!local, !edit, solo())}</div>
     ${
       edit
         ? `<button type="submit" class="big gold">${icon('check')}${t('Save settings', 'Αποθήκευση')}</button>`
@@ -1165,6 +1221,7 @@ document.addEventListener('submit', (e) => {
   e.preventDefault()
   if (e.target.id !== 'rules') return
   const settings = readSettings(e.target)
+  if (solo()) Object.assign(settings, { tournament: false, dealerChallenge: false, auto: true, mode: 'free' })
   if (
     settings.pool === 'custom' &&
     (alphabet(settings).length < 2 || alphabet(settings).length > 64 ||
@@ -1178,6 +1235,7 @@ document.addEventListener('keydown', (e) => {
     return enter(screen === 'join' ? 'connect' : 'create')
   }
   if (!$('#editor')) return
+  if (pictures(view.settings.pool) && e.key !== 'Backspace') return
   if (e.key === 'Enter') {
     e.preventDefault()
     if (!e.repeat) submitCode()
@@ -1192,6 +1250,7 @@ document.addEventListener('keydown', (e) => {
 })
 document.addEventListener('paste', (e) => {
   if (!$('#editor') || dialog.open || pending) return
+  if (pictures(view.settings.pool)) return
   const value = e.clipboardData.getData('text')
   if (!valid(value, view.settings, availableKeys())) return error('badCode')
   entry = normalize(value)
@@ -1266,6 +1325,12 @@ document.addEventListener('click', async (e) => {
       break
     case 'cancel':
       net.close()
+      break
+    case 'solo':
+      newSolo()
+      break
+    case 'solo-pool':
+      send({ type: 'settings', settings: {pool: value, surprise: false} })
       break
     case 'offline':
     case 'join':
@@ -1468,7 +1533,8 @@ setInterval(() => {
     if (local.phase === 'ended') {
       pass = null
       receive(local.view(local.host))
-    } else handoff()
+    } else if (solo()) receive(local.view(local.host))
+    else handoff()
   }
   updateTime()
 }, 200)

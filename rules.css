@@ -191,6 +191,13 @@
 .game-rules:has([value="true"]:checked) .rule-auto {
   grid-column: 1 / -1;
 }
+.game-rules[data-solo] :is(.rule-presets, .rule-mode, .hint-free, .rule-rotation,
+  .rule-auto, .hint-auto, .rule-visibility, .hint-private, .rule-revealHistory,
+  .rule-tournament, .rule-tournament + small, .rule-dealerChallenge,
+  .rule-dealerChallenge + small) {
+  display: none;
+}
+.game-rules[data-solo] .rule-target { grid-column: 1/-1; }
 @media (max-width: 380px) {
   .game-rules .rule-grid { gap: 10px 6px; }
   .game-rules select { padding-inline: 5px; }

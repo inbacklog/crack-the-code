@@ -1518,6 +1518,125 @@ dialog .big {
   font-weight: 900;
 }
 .results-preview .big { min-height: 50px; }
+.local-modes {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.65fr);
+  gap: 12px;
+}
+.local-modes .big {
+  margin: 0;
+  padding-inline: 5px;
+  min-height: 57px;
+  font-size: clamp(14px, 3.8vw, 18px);
+  gap: 6px;
+}
+.local-modes [data-act="solo"] {
+  --face: linear-gradient(#22647c,#19445e);
+  --edge: #50c8ca;
+  --rim: #0e2b46;
+}
+.solo-setup p { margin: 15px auto; }
+.solo-pools {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 10px;
+}
+.solo-pools button {
+  flex-direction: column;
+  gap: 5px;
+  min-height: 80px;
+  padding: 8px 2px;
+  background: linear-gradient(#3d4177,#2a2a57);
+  border: 2px solid #686ea6;
+  border-radius: 16px;
+  font-size: 13px;
+}
+.solo-pools [aria-pressed=true] {
+  border-color: var(--gold);
+  background: #503955;
+  color: var(--gold);
+}
+.solo-pools span {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 1000;
+  letter-spacing: .03em;
+}
+.solo-pools svg { width: 34%; max-width: 34px; }
+.solo-pools svg + svg { margin-left: -5%; }
+.solo-setup .stats-link { margin-top: 16px; }
+.pad.visual {
+  max-width: calc(var(--keys)*91px);
+  margin-inline: auto;
+  gap: 9px 6px;
+}
+.pad.visual .key {
+  min-height: 58px;
+  padding-block: 4px;
+  border-radius: 15px;
+}
+.pad.visual .key svg {
+  width: min(94%,46px);
+  height: 46px;
+}
+.slots.visual .slot svg {
+  width: min(97%,54px);
+  max-height: 54px;
+  aspect-ratio: 1;
+}
+.slots.visual .slot {
+  grid-template-columns: minmax(0,1fr);
+}
+.record:has(.picture-code) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 6px;
+}
+.record:has(.picture-code) b {
+  grid-column: 1/-1;
+  grid-row: 2;
+}
+.picture-code {
+  display: flex;
+  gap: 2px;
+}
+.record .picture-code svg {
+  flex: 0 1 32px;
+  min-width: 0;
+  width: 32px;
+  height: 32px;
+}
+.note-keys svg { width: 33px; height: 33px; }
+.note-positions b:has(svg) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.note-positions b svg {
+  flex: 0 1 22px;
+  min-width: 0;
+  width: 22px;
+  height: 22px;
+}
+@media (max-width:380px) {
+  .solo-pools { gap: 7px; }
+  .solo-pools button { font-size: 12px; }
+  .local-modes { gap: 7px; }
+}
+@media (max-width:480px) {
+  .slots.visual:has(.slot:nth-child(8)) {
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    grid-template-rows: repeat(2,50px);
+  }
+  .slots.visual:has(.slot:nth-child(8)) .slot {
+    height: 50px;
+  }
+  .slots.visual:has(.slot:nth-child(8)) .slot svg { max-height: 44px; }
+  .slots.visual:has(.slot:nth-child(8):last-child) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
 @media (prefers-reduced-motion:reduce) {
   * {
     animation: none!important;

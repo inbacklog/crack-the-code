@@ -148,7 +148,7 @@ test('the repeat switch applies to both dealer and guessers without spending inv
 test('Greek input, uniform character pools, no repeats, leading zeroes', () => {
   assert.equal(normalize(' σ ς ά Ώ '), 'ΣΣΑΩ')
   assert.equal(alphabet({ pool: 'greek' }).length, 24)
-  for (const pool of ['numbers', 'english', 'mixed', 'greek', 'custom']) {
+  for (const pool of ['numbers', 'english', 'mixed', 'greek', 'custom', 'colors', 'animals']) {
     const s = { ...defaults, pool, custom: 'aA β Γ 1 + . @ ! ? =', length: 10, repeats: false }
     for (let i = 0; i < 10; i++) {
       const code = generate(s)
@@ -692,6 +692,41 @@ test('room JSON recovery preserves choices, clocks, reactions and pending solves
   assert.deepEqual(restore(resumed).view('B'), resumed.view('B'))
 })
 
+test('picture categories keep position-only scores and respect the full difficulty range', () => {
+  for (const pool of ['animals', 'colors']) {
+    const all = alphabet({pool})
+    assert.equal(new Set(all).size,12)
+    const secret = all[3] + all[0] + all[2] + all[3]
+    for (const [difficulty, count] of [['easy',3], ['medium',5], ['hard',8], ['expert',12]]) {
+      const g = create({pool, difficulty})
+      g.act('D', {type:'start', secret})
+      assert.equal(g.view('A').secret, null)
+      assert.equal(g.view('A').choices.length, count)
+      assert.equal(g.view('A').choices, g.view('B').choices)
+      guess(g,'A', all[0] + all[3] + secret.slice(2))
+      assert.equal(row(g,'A').latest,2)
+      assert.deepEqual(row(g,'B','A').history,[])
+      guess(g,'B',secret)
+      assert.deepEqual(g.winners,['B'])
+      assert.equal(g.view('A').secret,secret)
+    }
+  }
+})
+
+test('a solo player can solve pictures, replay, and never receives the answer in the active view', () => {
+  const g = create({auto:true, pool:'animals', repeats:false, length:10},['D'])
+  for (let i=1;i<=2;i++) {
+    g.act('D',{type:'start'})
+    assert.equal(g.view('D').dealer,null)
+    assert.equal(g.view('D').secret,null)
+    assert.equal(row(g,'D').canGuess,true)
+    assert.equal(new Set(g.secret).size,10)
+    guess(g,'D',g.secret)
+    assert.equal(row(g,'D').points,i)
+    g.act('D',{type:'again'})
+  }
+})
+
 test('party rules are opt-in and incompatible settings fail before play', () => {
   const g = create()
   for (const key of ['surprise', 'streaks', 'achievements', 'tournament', 'dealerChallenge']) {
@@ -835,7 +870,7 @@ test('surprise draws one shared keyboard per game, supports restore and remember
   for (let i=0;i<5;i++) {
     const {length,pool,difficulty} = g.settings
     assert.ok(length>=3 && length<=6)
-    assert.ok(['numbers','english','greek','mixed'].includes(pool))
+    assert.ok(['numbers','english','greek','mixed','colors','animals'].includes(pool))
     assert.ok(['easy','medium','hard','expert'].includes(difficulty))
     g.act('D',{type:'settings',settings:{visibility:'private'}})
     assert.equal(g.settings.length,length)

@@ -15,7 +15,11 @@ const reactionLifetime = 2500
 const extraKeys = { easy: 0, medium: 2, hard: 5 }
 const numbers = '0123456789'
 const english = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-const pools = { numbers, english, greek: 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ', mixed: english + numbers }
+const pools = {
+  numbers, english, greek: 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ', mixed: english + numbers,
+  // One stable token per illustration. Scoring never depends on translated labels.
+  colors: 'ABCDEFGHIJKL', animals: 'MNOPQRSTUVWX'
+}
 const choices = {
   pool: [...Object.keys(pools), 'custom'],
   difficulty: [...Object.keys(extraKeys), 'expert'],
