@@ -58,6 +58,7 @@ export class Connection {
     this.clockOffset = 0;
     this.code = '';
     this.status = 'closed';
+    this.chatEventsSupported = false;
     this.pending = new Map();
     this.wake = () => {
       if (globalThis.document?.hidden || this.status === 'closed') return;
@@ -158,7 +159,7 @@ export class Connection {
     const remaining = this.coldStartUntil - Date.now();
     this.timeout = setTimeout(() => this.lost(socket), remaining > 0 ? Math.min(20_000, remaining) : 12_000);
     socket.onopen = () => {
-      if (this.socket === socket) socket.send(JSON.stringify({ ...this.hello, whisper: true }));
+      if (this.socket === socket) socket.send(JSON.stringify({ ...this.hello, whisper: true, chatEvents: true }));
     };
     socket.onmessage = ({ data }) => {
       if (this.socket !== socket) return;
@@ -171,8 +172,9 @@ export class Connection {
           this.attempt = 0;
           this.chatSupported = packet.chat === true;
           this.whisperSupported = packet.whisper === true;
+          this.chatEventsSupported = packet.chatEvents === true;
           this.code = packet.code;
-          this.hello = { op: 'resume', code: packet.code, token: packet.token };
+          this.hello = { op: 'resume', code: packet.code, token: packet.token, chatSession: packet.chatSession };
           this.rememberAfter = 0;
           session(this.url, packet.code, packet.token);
           this.seq = Math.max(this.seq, packet.seq);
@@ -217,6 +219,12 @@ export class Connection {
           break;
         case 'chatError':
           this.onChatError?.(packet.error);
+          break;
+        case 'chatEvent':
+          this.onChatEvent?.(packet.event);
+          break;
+        case 'chatEventError':
+          this.onChatEventError?.(packet.error, packet.type);
           break;
         case 'closed':
           this.finish(packet.error);
@@ -280,6 +288,31 @@ export class Connection {
     return true;
   }
 
+  readChat(mid) {
+    return this.sendChatEvent('read', mid);
+  }
+
+  reactChat(mid, emoji) {
+    return this.sendChatEvent('reaction', mid, emoji);
+  }
+
+  sendChatEvent(type, mid, emoji) {
+    if (!this.view || this.status !== 'connected' || this.socket?.readyState !== WebSocket.OPEN) {
+      this.onChatEventError?.('network', type);
+      return false;
+    }
+    if (!this.chatEventsSupported || typeof mid !== 'string' || mid.length !== 36) {
+      this.onChatEventError?.('unavailable', type);
+      return false;
+    }
+    if (type === 'reaction' && (typeof emoji !== 'string' || emoji.length > 8)) {
+      this.onChatEventError?.('badReaction', type);
+      return false;
+    }
+    this.socket.send(JSON.stringify({ op: 'chatEvent', type, mid, emoji }));
+    return true;
+  }
+
   send(action) {
     if (!this.view || this.status !== 'connected' || this.socket?.readyState !== WebSocket.OPEN) {
       this.onError('network');
@@ -327,6 +360,7 @@ export class Connection {
     }
     this.hello = null;
     this.whisperSupported = false;
+    this.chatEventsSupported = false;
     this.view = null;
     this.pending.clear();
     this.change('closed');

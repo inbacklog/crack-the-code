@@ -1,5 +1,5 @@
 // One Deno process owns every live room. Only game.view(id) exposes game state.
-import { Game } from './game.js';
+import { Game, reactions } from './game.js';
 import { roomStore } from './room-store.js';
 import { chatText } from './transport.js';
 import { makePin, consumePin } from './recovery.js';
@@ -123,6 +123,24 @@ function broadcast(room) {
   }
 }
 
+function whispersAllowed(game) {
+  const policy = game.settings.whispers ?? 'always';
+  return policy === 'always' || (policy === 'between' && ['lobby', 'ended'].includes(game.phase));
+}
+
+// Keep a bounded, text-free index on each seat that actually received a
+// message. A reference shared by these seats tracks just that message's
+// reactions and read status. Neither the index nor its session goes to Redis.
+function deliver(seat, packet, entry) {
+  if (!send(seat.socket, packet)) return false;
+  const index = seat.chatSession?.index;
+  if (index) {
+    index.set(packet.message.mid, entry);
+    if (index.size > 256) index.delete(index.keys().next().value);
+  }
+  return true;
+}
+
 // Ephemeral events use the authenticated socket's seat, never fields supplied
 // by the sender. No game mutation, Redis write, replay or shared message log.
 function chat(room, seat, message, at) {
@@ -134,23 +152,64 @@ function chat(room, seat, message, at) {
   const text = chatText(message.text);
   if (!text) return fail('badChat');
   const { id, name, avatar } = sender;
+  const mid = crypto.randomUUID();
   if (message.op === 'whisper') {
-    const policy = game.settings.whispers ?? 'always';
-    const between = game.phase === 'lobby' || game.phase === 'ended';
-    if (policy !== 'always' && !(policy === 'between' && between)) return fail('whispersOff');
+    if (!whispersAllowed(game)) return fail('whispersOff');
     const { to } = message;
     const target = game.players.get(to);
     const recipient = seats.get(to);
     if (to === id || !target?.online || target.waiting || !recipient?.whisper) return fail('unavailable');
-    const packet = { op: 'whisper', message: { id, name, avatar, text, at, to } };
-    if (!send(recipient.socket, packet)) return fail('unavailable');
-    return send(seat.socket, packet);
+    const packet = { op: 'whisper', message: { mid, id, name, avatar, text, at, to } };
+    const entry = { id, to };
+    if (!deliver(recipient, packet, entry)) return fail('unavailable');
+    return deliver(seat, packet, entry);
   }
   // Never downgrade a misrouted private message to a room broadcast.
   if (Object.hasOwn(message, 'to')) return fail('badChat');
-  const packet = { op: 'chat', message: { id, name, avatar, text, at } };
+  const packet = { op: 'chat', message: { mid, id, name, avatar, text, at } };
+  const entry = { id };
   for (const recipient of seats.values()) {
-    if (!game.players.get(recipient.id)?.waiting) send(recipient.socket, packet);
+    if (!game.players.get(recipient.id)?.waiting) deliver(recipient, packet, entry);
+  }
+}
+
+function chatEvent({ game, seats }, seat, { type, mid, emoji }) {
+  const id = seat.id;
+  const read = type === 'read';
+  const fail = error => send(seat.socket, { op: 'chatEventError', type: read ? 'read' : 'reaction', error });
+  if (read ? throttle(seat.readBudget ??= {}, 12, 200) : throttle(seat.reactBudget ??= {}, 6, 500)) {
+    return fail('rateLimit');
+  }
+  const entry = seat.chatSession?.index.get(mid);
+  const eligible = s => s?.socket?.readyState === WebSocket.OPEN &&
+    s.chatSession?.index.get(mid) === entry && game.players.get(s.id)?.online && !game.players.get(s.id).waiting;
+  if (!entry || !eligible(seat)) return fail('unavailable');
+  // The server determines the original audience and event author. A client
+  // cannot reroute an event or turn a private reply into a public reaction.
+  const other = entry.to && seats.get(entry.to === id ? entry.id : entry.to);
+  if (entry.to && !eligible(other)) return fail('unavailable');
+  if (entry.to && !whispersAllowed(game)) return fail('whispersOff');
+  if (read) {
+    if (entry.to !== id) return fail('unavailable');
+    if (entry.read) return;
+    if (!send(other.socket, { op: 'chatEvent', event: { type, mid, id } })) return fail('unavailable');
+    // A single acknowledgment covers earlier incoming whispers in this thread.
+    for (const previous of seat.chatSession.index.values()) {
+      if (previous.id === entry.id && previous.to === id) previous.read = true;
+      if (previous === entry) break;
+    }
+    return;
+  }
+  if (type !== 'reaction' || !reactions.includes(emoji)) return fail('badReaction');
+  const votes = entry.votes ??= new Map();
+  if (votes.get(id) === emoji) votes.delete(id);
+  else votes.set(id, emoji);
+  const packet = { op: 'chatEvent', event: { type, mid, id, emoji: votes.get(id) || '' } };
+  if (entry.to) {
+    send(other.socket, packet);
+    send(seat.socket, packet);
+  } else {
+    for (const s of seats.values()) if (eligible(s)) send(s.socket, packet);
   }
 }
 
@@ -217,6 +276,12 @@ function attach(socket) {
     seat.socket = socket;
     // Recheck support on every reconnect. Older tabs only understand public chat.
     seat.whisper = message.whisper === true;
+    // Socket retries in the same page keep chat. A new tab, refresh or PIN
+    // transfer starts with no access to the prior tab's message events.
+    if (message.chatEvents !== true) delete seat.chatSession;
+    else if (!resuming || !seat.chatSession || seat.chatSession.key !== message.chatSession) {
+      seat.chatSession = { key: crypto.randomUUID(), index: new Map() };
+    }
     clearTimeout(handshake);
     room.activeAt = Date.now();
     try { await commit(room); } catch (error) {
@@ -225,7 +290,7 @@ function attach(socket) {
     }
     if (replaced) reject(replaced, 'transferred');
     send(socket, { op: 'welcome', code: room.code, token: seat.token, seq: seat.seq, error: seat.error,
-      chat: true, whisper: true });
+      chat: true, whisper: true, chatEvents: !!seat.chatSession, chatSession: seat.chatSession?.key });
     broadcast(room);
   }
 
@@ -233,6 +298,7 @@ function attach(socket) {
     if (seat?.socket !== socket || rooms.get(code) !== room || !room.seats.has(seat.id)) return;
     if (message.op === 'ping') return send(socket, { op: 'pong' });
     if (message.op === 'chat' || message.op === 'whisper') return chat(room, seat, message, receivedAt);
+    if (message.op === 'chatEvent') return chatEvent(room, seat, message);
     if (message.op === 'issuePin' || message.op === 'revokePin') {
       const p = room.game.players.get(seat.id);
       if (!p?.online || p.spectator) return send(socket, { op: 'pin', error: 'forbidden' });
@@ -403,7 +469,7 @@ async function serveChallenge(request, info, url) {
     }
     message = JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
   } catch { return fail(400, 'invalid'); }
-  if (message?.action === 'create' && throttle(budget.links ??= {}, 20, 5000)) {
+  if (['create', 'boardCreate'].includes(message?.action) && throttle(budget.links ??= {}, 20, 5000)) {
     return fail(429, 'rateLimit');
   }
   try {
@@ -411,7 +477,9 @@ async function serveChallenge(request, info, url) {
   } catch (error) {
     const code = errorCode(error);
     if (code === 'expired') return fail(410, code);
-    if (['invalid', 'badCode', 'badSettings', 'duplicate'].includes(code)) return fail(400, code);
+    if (['invalid', 'badCode', 'badSettings', 'duplicate', 'nameTaken', 'full', 'newDay'].includes(code)) {
+      return fail(400, code);
+    }
     return fail(503, 'busy');
   }
 }

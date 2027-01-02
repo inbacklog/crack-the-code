@@ -10,6 +10,76 @@ const invitation = {
 const seat = ({ kind, id, token }) => ({ kind, id, token })
 const guess = (run, value, attempt = 0) => ({ ...seat(run), action: 'guess', guess: value, attempt })
 
+test('a friends board shares verified results but no puzzle, attempts in progress or identities before opting in', async () => {
+  const post = createChallenges()
+  const [a,b,c] = await Promise.all([post(daily),post(daily),post(daily)])
+  const host = {token:a.token,name:' Άννα ',avatar:1}
+  const invite = await post({action:'boardCreate',...host,attempts:1,state:'won'})
+  const id = invite.id
+  assert.equal(invite.joined,true)
+  assert.deepEqual(invite.entries,[{name:'Άννα',avatar:1,me:true,state:'playing',attempts:null}])
+  const view = p => post({action:'board',id,token:p.token})
+  const join = {action:'boardJoin',id,token:b.token,name:'Bob',avatar:3}
+  assert.deepEqual((await view(b)).entries,[])
+  await assert.rejects(post({...join,name:'άννα'}), /nameTaken/)
+  for (const fields of [{name:''},{name:'a'.repeat(21)},{name:'a\u202Eb'},{avatar:36},{avatar:-1}]) {
+    await assert.rejects(post({...join,...fields}), /invalid/)
+  }
+  const friend = await post(invitation)
+  const other = await post({action:'start',kind:'friend',id:friend.id})
+  await assert.rejects(view(other),/newDay/)
+  await assert.rejects(post({...join,id:crypto.randomUUID()}),/expired/)
+  const answer = (await post({...seat(c),action:'end'})).view.secret
+  await post(guess(a,answer.slice(1)+answer[0]))
+  await post(guess(b,answer))
+  const joined = await post(join)
+  assert.deepEqual(joined.entries[0],{name:'Άννα',avatar:1,me:false,state:'playing',attempts:null})
+  assert.deepEqual(joined.entries[1],{name:'Bob',avatar:3,me:true,state:'won',attempts:1})
+  assert.deepEqual(await post({...join,name:'Duplicate'}),joined)
+  await post({...join,name:'Cat',token:c.token})
+  await post(guess(a,answer,1))
+  const ranks = await view(b)
+  assert.deepEqual(ranks.entries.map(e=>[e.state,e.attempts]),[['won',2],['won',1],['lost',0]])
+  const result = JSON.stringify(ranks)
+  for (const key of [a.token,b.token,c.token,'"token"','"secret"','"choices"','"guess"','"history"']) {
+    assert.ok(!result.includes(key))
+  }
+  assert.equal((await post({action:'boardLeave',token:b.token,id})).joined,false)
+  assert.equal((await view(a)).entries.length,2)
+  assert.equal((await view(b)).entries.length,0)
+})
+
+test('a shared link lasts across daily resets, but the previous roster and tokens do not', async t => {
+  let now = Date.parse('2027-01-02T21:59:59Z')
+  t.mock.method(Date,'now',()=>now)
+  const post = createChallenges()
+  const a = await post(daily)
+  const {id} = await post({action:'boardCreate',token:a.token,name:'Alice',avatar:4})
+  now += 1000
+  const b = await post(daily)
+  await assert.rejects(post({action:'board',id,token:a.token}),/newDay/)
+  const fresh = await post({action:'board',id,token:b.token})
+  assert.equal(fresh.day,'2027-01-03')
+  assert.equal(fresh.count,0)
+  await post({action:'boardJoin',id,token:b.token,name:'Alice',avatar:5})
+  now += 30 * 86400000
+  const c = await post(daily)
+  await assert.rejects(post({action:'board',id,token:c.token}),/expired/)
+})
+
+test('simultaneous board joins preserve every entry and stop at 32', async () => {
+  const post = createChallenges()
+  const {token} = await post(daily)
+  const {id} = await post({action:'boardCreate',token,name:'Host',avatar:0})
+  const add = async i => {
+    const run = await post(daily)
+    return post({action:'boardJoin',token:run.token,id,name:'Player '+i,avatar:1})
+  }
+  await Promise.all(Array.from({length:31},(_,i)=>add(i)))
+  await assert.rejects(add(32),/full/)
+  assert.equal((await post({action:'board',id,token})).entries.length,32)
+})
+
 test('daily games share one puzzle but keep histories and results separate', async () => {
   const post = createChallenges()
   const [a, b] = await Promise.all([post(daily), post(daily)])

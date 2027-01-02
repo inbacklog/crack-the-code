@@ -28,6 +28,17 @@ A replay generates a fresh puzzle and keeps your best score. Progress is a list 
 
 The existing server handles `POST /challenge`. It checks guesses and keeps each run under a separate private token. Only requesting a friend invitation uploads the completed local puzzle, keys, relevant rules and guess count. The link carries only a public identifier. Runs expire with their puzzles. Existing daily runs have until midnight UTC to finish. With `ROOM_REDIS_URL` configured, these records use the shared expiring store. Memory-only deployments lose them when restarted. This browser stores recent resume tokens, outcomes and dates won. Without accounts, different browsers and cleared storage allow separate attempts. Friend scores are for casual play and are supplied by the sender's device.
 
+### Friends daily leaderboard
+
+1. Open **Solo → Daily challenge → Friends**. After finishing you can open the same board from **Friends leaderboard**. Choose a nickname or roll the dice, then press **Create & join**.
+2. Select **Invite friends** and share the link. Friends can opt in before or after their daily puzzle. Each person plays on their own time. Use the same browser as your daily game. The server reads the score from that game.
+3. Fewest guesses wins. Tied players share a place. Nobody sees another person’s guesses, code, progress count or resume token. Anyone with the invitation can join and see today’s nicknames, avatars and results. The board updates every 15 seconds while visible for up to ten minutes per opening. You can also tap **Refresh**.
+4. The board resets at midnight in Athens. Reuse the same invitation and join again each day. The last board link stays on this browser. Use **Board options → Leave board** to remove today’s entry. The daily puzzle and streak are unaffected. Links expire after 30 days without a new daily join or sooner if the free store is cleared.
+
+Up to 32 entries can join per day. Each daily run can appear once on a given board. Without accounts, different browser profiles or cleared storage allow another run. A separate invitation ID keeps the group out of regular daily score shares. The server keeps the current roster only until the daily puzzle expires.
+
+**Σόλο → Γρίφος ημέρας → Παρέα**. Βάλε ψευδώνυμο, πάτα **Φτιάξε την παρέα** και μετά **Πρόσκληση φίλων**. Αν έχεις ήδη παίξει, πάτα **Πίνακας παρέας** στα αποτελέσματα. Αρκεί να έχετε το ίδιο link και να παίξει ο καθένας όποτε θέλει μέσα στη μέρα. Μετά τα μεσάνυχτα ώρα Ελλάδας μπαίνετε ξανά με το ίδιο link.
+
 ### Multiplayer
 
 1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to choose from 32 starting avatars and four Solo rewards or let the mystery button reveal an unlocked one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
@@ -154,6 +165,8 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Room chat** opens from the speech bubble at the top of an online room. Each admitted player and spectator receives new messages. Each tab keeps its most recent 60 messages in memory until refresh or exit. The server validates and rate-limits short plain text (up to 240 UTF-16 units), attaches the sender’s seat and broadcasts only within the room. Chat is excluded from saved snapshots, replays and result images.
 - **Private messages** open from a player’s avatar in the lobby or scores, the room chat recipient list or the purple lock with a yellow **!** for unread messages. Quick replies fill the composer for review. Each conversation has its own draft and up to 60 messages in this tab. Muting a player discards new incoming private messages from them locally until unmuted or until this visit ends. The red counter remains dedicated to room chat.
 - The host can set **Game settings → Private messages** to **Always** (default), **Between games only** (lobby and results), or **Off**. Both seats must be online and admitted. The server routes a separate `whisper` event to those two sockets only, with no privileged copy for the host or dealer. The server processes the text for delivery, so this is not end-to-end encryption. Messages have no offline queue or server history. Room closure, leaving or refreshing clears the tab’s messages.
+- **Chat settings** open from the sliders in chat. Read receipts are off by default. When you enable them in this browser, private senders can see **✓✓ Read** when you view the latest message. **Do Not Disturb** quiets private alerts for 15 minutes, 30 minutes or until you leave. Messages continue arriving and you can resume alerts early. The moon indicates a pause.
+- **Reactions** open with the smile beside a room or private message. Choose one of six emoji. Another choice replaces yours and the same one removes it. Reactions are limited to the original recipients. Read receipts and reactions are live events. The server keeps a temporary index of recent message IDs in memory. Refresh, device transfer or server restart ends access to earlier events.
 - **Podium and session stats** show the first three places, including ties. Winners share first place. Others rank by best result, then fewest attempts including host skips. The stats count completed games as a competitor, wins, average attempts per game and fastest correct submission excluding pauses. Players keep their records across series in the same room.
 - **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
@@ -237,6 +250,8 @@ Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, a
 Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits and locks, shared wins and bilingual room chat in three separate browser profiles.
 
 Run `node tests/whispers.mjs` for private delivery, host exclusion, alerts, mute, draft isolation, host rules and reload behavior on mobile and desktop.
+
+Run `node tests/chat-extras.mjs` for read preferences, Do Not Disturb, expiry and reactions. The `tests/challenges.mjs` browser test also checks an invitation-only daily board, a nickname conflict, opt-in after solving, automatic refresh and withdrawal.
 
 Run `node tests/night.mjs` for a complete two-game series with a spectator, reversible voting, reconnection, new illustrated avatars, shared crowns, individual awards and recap image export in Greek and English.
 

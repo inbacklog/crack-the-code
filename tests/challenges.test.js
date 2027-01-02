@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { athensDay, challengeBook, streakInfo, linkFor, invitePayload } from '../assets/challenges.js'
+import { rankedFriends } from '../assets/daily-board.js'
 
 const date = '2027-01-01'
 const token = crypto.randomUUID()
@@ -66,8 +67,19 @@ test('public URLs omit original room, tokens, guesses and hashes', () => {
   const id = crypto.randomUUID()
   assert.equal(linkFor(base,'friend',id),'https://example.test/g/?challenge='+id)
   assert.equal(linkFor(base,'daily'),'https://example.test/g/?daily=1')
+  assert.equal(linkFor(base,'board',id),'https://example.test/g/?board='+id)
+  assert.throws(()=>linkFor(base,'board','not-a-link'))
   assert.throws(()=>linkFor(base,'friend','not-a-link'))
   const rules = {pool:'numbers',difficulty:'easy',length:4,repeats:false}
   const invite = invitePayload({...rules,custom:'unrelated',nickname:'private'},'5832','2358',4)
   assert.deepEqual(invite.settings,rules)
+})
+
+test('a shared daily win rewards ties equally and unfinished players have no rank', () => {
+  const entries = [{state:'lost',attempts:0},{state:'playing',attempts:null},
+    ...[4,1,1,4,5].map(attempts=>({state:'won',attempts}))]
+  const friends = rankedFriends(entries)
+  assert.deepEqual(friends.map(e=>e.rank),[1,1,3,3,5,null,null])
+  assert.deepEqual(friends.map(e=>e.attempts),[1,1,4,4,5,null,0])
+  assert.equal(entries[0].state,'lost')
 })

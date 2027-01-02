@@ -83,8 +83,68 @@ export function createChallenges(store) {
     return db.save(key, revision, value, ttl);
   };
 
+  // The reusable invitation contains no player data. Its roster lives only as
+  // long as today's puzzle. A score always comes from a verified daily run,
+  // even when a player finishes in a separate tab or before opening the link.
+  async function board({action, token, id, name, avatar}) {
+    check(uuid(token));
+    const now = Date.now(), day = athens.format(now);
+    const run = await load('solo:run:' + token);
+    check(run && run.kind === 'daily' && run.id === day, 'newDay');
+    const create = action === 'boardCreate';
+    const joining = create || action === 'boardJoin';
+    if (joining) {
+      check(typeof name === 'string' && !/[\p{C}]/u.test(name));
+      name = name.normalize().trim().replace(/\s+/gu, ' ');
+      check(name && [...name].length <= 20 && Number.isInteger(avatar) && avatar >= 0 && avatar < 36);
+    }
+    if (create) id = crypto.randomUUID();
+    check(uuid(id));
+    const key = 'solo:board:' + id;
+    const invitation = create ? null : await load(key);
+    check(create || invitation, 'expired');
+    if (create || (joining && invitation.day !== day)) {
+      const saved = await save(key, {day, expires:now + 30 * DAY}, invitation?.revision);
+      check(saved || (!create && (await load(key))?.day === day), 'busy');
+    }
+    const roster = key + ':' + day;
+    for (let retry = 0; retry <= 32; retry++) {
+      const row = await load(roster);
+      const members = row?.members ?? [];
+      const index = members.findIndex(person => person.token === token);
+      if (joining && index < 0) {
+        check(members.length < 32, 'full');
+        check(!members.some(person => person.name.toUpperCase() === name.toUpperCase()), 'nameTaken');
+        members.push({name, avatar, token});
+      } else if (action === 'boardLeave' && index >= 0) members.splice(index, 1);
+      else return standings(id, day, members, token);
+      if (await save(roster, {members, expires:run.expires}, row?.revision)) {
+        return standings(id, day, members, token);
+      }
+    }
+    throw Error('busy');
+  }
+
+  async function standings(id, day, members, token) {
+    const joined = members.some(person => person.token === token);
+    const result = {id, day, joined, count:members.length, entries:[]};
+    if (!joined) return result;
+    const keys = members.map(person => 'solo:run:' + person.token);
+    const runs = db.loadMany ? await db.loadMany(keys) : await Promise.all(keys.map(load));
+    for (const [i, person] of members.entries()) {
+      const run = runs[i];
+      if (run?.kind !== 'daily' || run.id !== day || run.expires <= Date.now()) continue;
+      const {game} = run;
+      const state = game.phase !== 'ended' ? 'playing' : game.winners.includes(seat) ? 'won' : 'lost';
+      const attempts = state === 'playing' ? null : game.players[0][1].history.length;
+      result.entries.push({name:person.name, avatar:person.avatar, me:person.token === token, state, attempts});
+    }
+    return result;
+  }
+
   return async message => {
     const { action, kind, attempt, guess } = message || {};
+    if (['boardCreate','boardJoin','board','boardLeave'].includes(action)) return board(message);
     let { token, id } = message || {};
     if (action === 'create') {
       const puzzle = friendPuzzle(message);

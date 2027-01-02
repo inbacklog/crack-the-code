@@ -71,6 +71,7 @@ export function createChallengeUI({ t, btn, primary, book }) {
       <p>${count(attempts)}${daily ? '' : ' · ' + t('Target','Στόχος') + ' ' + run.target}</p>
       ${daily ? streak(run.id) : ''}
       ${primary('share-challenge', t('Share result','Κοινοποίηση σκορ'), 'share')}
+      ${daily ? btn('daily-board',icon('users',19) + t('Friends leaderboard','Πίνακας παρέας'),'big navy daily-friends') : ''}
       ${btn('solo-return', icon('back',16) + t('Back to Solo','Πίσω στο Σόλο'), 'plain')}
     </section>`
   }

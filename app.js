@@ -20,6 +20,7 @@ import { createProgress, isBoss, levels, levelScore, levelSettings, starsFor } f
 import { chapterStart, createLevelUI } from './assets/level-ui.js'
 import { athensDay, challengeBook, challengeId, challengeRequest, invitePayload, linkFor } from './assets/challenges.js'
 import { createChallengeUI } from './assets/challenge-ui.js'
+import { createDailyBoard } from './assets/daily-board.js'
 
 const $ = (s) => document.querySelector(s)
 const stage = $('#stage'), dialog = $('#modal')
@@ -94,6 +95,8 @@ const avatar = (name, choice) => {
 }
 
 const chat = createChat({ net, t, esc, modal, avatar, icon })
+const dailyBoard = createDailyBoard({backend:BACKEND,t,esc,btn,avatar,read,save,dialog,modal,dismiss,
+  share:showChallengeShare,shortDate:challenges.shortDate})
 const support = createSupport($('#supportCard'), t)
 
 let lastQuip = -1
@@ -1324,6 +1327,7 @@ function countdown() {
 function controls() {
   if (challenge) return `<div class="line controls">
     ${btn('solo-return', icon('back',16) + soloTitle(), 'mini')}
+    ${challenge.kind === 'daily' ? btn('daily-board', icon('users',16) + t('Friends','Παρέα'), 'mini daily-friends') : ''}
     ${btn('finish', icon('stop',16) + t('End', 'Λήξη'), 'mini')}
   </div>`
   return `<div class="line controls"><div class="row">
@@ -1789,13 +1793,20 @@ function applyChallenge(packet) {
   receive(next)
 }
 
-function openChallenge(kind, id) {
+function openChallenge(kind, id, boardId) {
   if (!solo() || level || view.phase !== 'lobby') return
   const token = book.session(kind === 'daily' ? athensDay() : id)?.token
   loadChallenge(challenges.title(kind), {action:'start',kind,id,token}, packet => {
-    history.replaceState(null,'',linkFor(location.href,kind,id))
+    history.replaceState(null,'',boardId ? linkFor(location.href,'board',boardId) : linkFor(location.href,kind,id))
     applyChallenge(packet)
+    if (boardId) openBoard()
   })
+}
+
+function openBoard() {
+  if (challenge?.kind === 'daily' && !challenge.sending) {
+    dailyBoard.open(challenge, nick.trim(), face, view.phase === 'ended')
+  }
 }
 
 async function submitChallenge(action) {
@@ -2314,6 +2325,9 @@ document.addEventListener('click', async (e) => {
     case 'daily':
       openChallenge('daily')
       break
+    case 'daily-board':
+      openBoard()
+      break
     case 'invite-friend':
       inviteFriend()
       break
@@ -2617,11 +2631,13 @@ setInterval(() => {
 }, 200)
 $('#sky').innerHTML = city()
 const invitation = new URL(location.href).searchParams
-if (!room && (invitation.has('challenge') || invitation.has('daily'))) {
+if (!room && (invitation.has('challenge') || invitation.has('daily') || invitation.has('board'))) {
   clearEntry()
   newSolo()
   const id = invitation.get('challenge')
-  if (id === null) openChallenge('daily')
+  const boardId = invitation.get('board')
+  if (boardId !== null && !challengeId(boardId)) error('expired')
+  else if (id === null) openChallenge('daily',undefined,boardId)
   else if (challengeId(id)) openChallenge('friend',id)
   else error('expired')
 } else if (!room || !net.resume(room)) {

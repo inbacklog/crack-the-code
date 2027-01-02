@@ -293,3 +293,87 @@
     60% { transform: scale(1.25) rotate(5deg); }
   }
 }
+
+/* Quiet mode leaves the room counter and the conversation itself untouched. */
+.quiet-moon:not([hidden]) {
+  position: absolute;
+  right: -3px;
+  bottom: -5px;
+  line-height: 19px;
+  font-size: 13px;
+  background: var(--deep);
+  border-radius: 50%;
+}
+#modal:has(#room-chat) > .line { gap: 6px; }
+[data-chat-settings] { margin-left: auto; }
+[data-chat-settings][aria-expanded=true] { border-color: var(--aqua); color: var(--aqua); }
+#chat-options:not([hidden]) {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+}
+#chat-options label { font-weight: 900; }
+#chat-options small { font-size: 14px; color: var(--muted); }
+#chat-options [data-chat-resume][hidden] { display: none; }
+#chat-options [data-chat-resume] { color: var(--aqua); }
+.chat-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.chat-confirm input[type=checkbox] { width: 23px; height: 23px; flex: none; margin: 0; }
+.chat-message { flex-wrap: wrap; }
+.chat-face { display: grid; gap: 1px; }
+[data-chat-react] {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+[data-chat-react]:is(:hover,[aria-expanded=true]) { background: #424575; color: var(--gold); }
+#chat-log .chat-bubble { max-width: calc(100% - 37px); }
+.chat-read:not(:empty) {
+  display: block;
+  text-align: right;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #b6fff1;
+}
+.chat-counts:not(:empty) {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.chat-reactions {
+  display: grid;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  flex-basis: 100%;
+  max-width: 290px;
+  gap: 2px;
+  border-radius: 20px;
+  background: #252451;
+  padding: 3px;
+}
+[data-chat-emoji] {
+  min-height: 32px;
+  padding: 3px 7px;
+  border: 1px solid #ffffff36;
+  border-radius: 16px;
+  background: #1414379c;
+  font-size: 14px;
+}
+.chat-reactions button { padding: 0; font-size: 20px; min-height: 36px; border-color: transparent; background: none; }
+[data-chat-emoji][aria-pressed=true] { border-color: var(--gold); background: #43314b; }
+.no-reactions :is([data-chat-react],.chat-reactions) { display: none; }
+.no-reactions .chat-counts { pointer-events: none; }
+@media (max-width: 380px) {
+  #modal:has(#room-chat) > .line .tool { width: 36px; height: 36px; }
+  #modal:has(.whisper) #modalTitle { gap: 4px; font-size: 16px; }
+  #chat-quiet { padding-inline: 5px; }
+  #chat-log { padding: 10px; }
+}

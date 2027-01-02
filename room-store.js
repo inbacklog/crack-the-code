@@ -104,12 +104,15 @@ export async function roomStore() {
   const url = Deno.env.get('ROOM_REDIS_URL');
   if (!url) return null;
   const redis = new Redis(url);
+  const decode = value => value && { revision: value.slice(0, 36), ...JSON.parse(value.slice(36)) };
   return {
     healthy: () => redis.run(async run => (await run(['PING']))[0] === 'PONG').catch(() => false),
     load: code => redis.run(async run => {
       const [value] = await run(['GET', key(code)]);
-      return value && { revision: value.slice(0, 36), ...JSON.parse(value.slice(36)) };
+      return decode(value);
     }),
+    // At most one daily roster, in one round trip over our existing private connection.
+    loadMany: codes => redis.run(async run => (await run(...codes.map(code => ['GET', key(code)]))).map(decode)),
     // A redeploy may overlap the previous process. Give every commit a new
     // revision and reject writes or deletions from a superseded room owner.
     save: (code, revision, snapshot, ttl) => redis.run(async run => {

@@ -80,6 +80,7 @@ export function linkFor(base, kind, id) {
   const link = new URL(base)
   link.search = link.hash = ''
   if (kind === 'friend' && challengeId(id)) link.searchParams.set('challenge', id)
+  else if (kind === 'board' && challengeId(id)) link.searchParams.set('board',id)
   else if (kind === 'daily') link.searchParams.set('daily','1')
   else throw Error('invalid')
   return link.href
@@ -110,7 +111,10 @@ export async function challengeRequest(backend, payload) {
   } catch { throw Error('network') }
   finally { clearTimeout(timeout) }
   if (packet?.error) throw Error(packet.error)
-  if (payload.action === 'create') {
+  if (['boardCreate','boardJoin','board','boardLeave'].includes(payload.action)) {
+    if (!challengeId(packet?.id) || (payload.id && payload.id !== packet.id) || !isDay(packet.day) ||
+        typeof packet.joined !== 'boolean' || !Array.isArray(packet.entries)) throw Error('network')
+  } else if (payload.action === 'create') {
     if (!challengeId(packet?.id)) throw Error('network')
   } else if (!challengeId(packet?.token) || !packet.view ||
       packet.kind !== payload.kind || !(packet.kind === 'daily' ? isDay(packet.id) :
