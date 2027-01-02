@@ -69,6 +69,24 @@ test('only allowlisted static assets are served', async () => {
   }
 });
 
+test('invite and home links expose the same preview before JavaScript runs', async () => {
+  const home = await (await fetch(origin + '/')).text();
+  const invite = await (await fetch(origin + '/?room=ABC234')).text();
+  assert.equal(invite, home);
+  const head = invite.split('</head>')[0];
+  assert.doesNotMatch(head, /property="og:url"|rel="canonical"/);
+  const metadata = new Map(Array.from(head.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]+)"/g),
+    ([, key, value]) => [key, value]));
+  const image = new URL(metadata.get('og:image'));
+  assert.equal(image.protocol, 'https:');
+  assert.equal(metadata.get('twitter:image'), image.href);
+  assert.equal(metadata.get('twitter:card'), 'summary_large_image');
+  const file = await fetch(origin + image.pathname.slice(image.pathname.lastIndexOf('/assets/')));
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-type'), metadata.get('og:image:type'));
+  assert.deepEqual([...new Uint8Array(await file.arrayBuffer()).slice(0, 3)], [255, 216, 255]);
+});
+
 test('room codes, host permissions, lock, reconnect, removal and explicit exit', async t => {
   const host = player(t), guest = player(t), third = player(t);
   host.create('Λένα');

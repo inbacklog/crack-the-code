@@ -178,6 +178,8 @@ The free store uses volatile memory. A web server restart can recover the game w
 
 Pages serves the frontend. Online rooms require a running WebSocket server. In a fork, set `BACKEND` in `config.js` to your own service URL for Pages visitors. An empty value uses the current host’s `/ws` for local or standalone deployments.
 
+The homepage and room invitations share a 1200 × 630 [preview image](assets/crack-the-code-social.jpg). If you publish a fork, set `og:image` and `twitter:image` in `index.html` to the absolute HTTPS URL of your copy. Keep the original `?room=` query on invitations by omitting a fixed `og:url` or canonical URL.
+
 ```js
 export const BACKEND = location.hostname.endsWith('.github.io')
   ? 'wss://your-service.onrender.com/ws'

@@ -347,7 +347,7 @@ const files = new Set([
 const mime = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8', webmanifest: 'application/manifest+json',
-  webp: 'image/webp', png: 'image/png', woff2: 'font/woff2', svg: 'image/svg+xml',
+  webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', svg: 'image/svg+xml',
 };
 
 async function serve(request, info) {
@@ -375,7 +375,7 @@ async function serve(request, info) {
     return response;
   }
   const file = url.pathname.slice(1) || 'index.html';
-  if (files.has(file) || /^assets\/[\w.-]+\.(?:webp|png|woff2|svg|js|css)$/.test(file)) {
+  if (files.has(file) || /^assets\/[\w.-]+\.(?:webp|png|jpg|woff2|svg|js|css)$/.test(file)) {
     try {
       const data = await Deno.readFile(new URL(file, import.meta.url));
       return new Response(data, { headers: {
