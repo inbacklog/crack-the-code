@@ -20,6 +20,24 @@
   gap: 7px;
 }
 .blitz-best, .blitz-headline { color: var(--gold); font-weight: 900; }
+.blitz-duel, .duel-target {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--aqua);
+  font-weight: 900;
+}
+.blitz-duel {
+  border-block: 1px solid #ffd2574d;
+  margin: 15px 0;
+  padding: 8px 0;
+}
+.blitz-duel b { color: var(--gold); font-size: 30px; font-variant-numeric: tabular-nums; }
+.duel-target { margin-bottom: 4px; }
+#duel-offline { color: var(--gold); }
+#blitz-result .friend-btn { max-width: none; }
 .blitz-goals {
   display: grid;
   grid-template-columns: repeat(2,1fr);

@@ -66,6 +66,8 @@ test('public URLs omit original room, tokens, guesses and hashes', () => {
   const base = 'https://example.test/g/?room=ABC234&token='+token+'#private'
   const id = crypto.randomUUID()
   assert.equal(linkFor(base,'friend',id),'https://example.test/g/?challenge='+id)
+  assert.equal(linkFor(base,'blitz',id),'https://example.test/g/?blitz='+id)
+  assert.throws(()=>linkFor(base,'blitz','invalid'))
   assert.equal(linkFor(base,'daily'),'https://example.test/g/?daily=1')
   assert.equal(linkFor(base,'board',id),'https://example.test/g/?board='+id)
   assert.throws(()=>linkFor(base,'board','not-a-link'))

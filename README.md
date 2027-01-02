@@ -14,7 +14,13 @@ In **Solo**, choose **Levels**, **Daily challenge**, **Blitz** or **Free play**.
 
 Open **Solo → Blitz → Start Blitz**. How many codes can you crack in one minute? Use each key exactly once. Begin with two animals, then three colors, digits and letters. From the fifth code on, arrange four symbols. A correct guess starts the next puzzle immediately. The same 60-second clock runs throughout, including while switching tabs or deciding whether to end the game early. Replay with a fresh minute. Reloading ends a run.
 
-The personal best is saved in this browser on each new high score. Blitz uses the same local game rules as Levels and works offline after the first complete load. The timer checks both elapsed and wall time before accepting a guess. No Blitz scores, codes or guesses are uploaded.
+The personal best is saved in this browser on each new high score. Blitz uses the same local game rules as Levels and works offline after the first complete load. The timer checks both elapsed and wall time before accepting a guess. A Solo run stays on this device until you choose to invite a friend.
+
+### Blitz Challenge
+
+After a Solo Blitz, choose **Challenge a friend** and copy or share the seven-day link. Anyone with the link can see the target. Each person starts their own minute by pressing **Start Blitz**. Beat the score to win. Equal scores draw. The same browser can resume or view the result using its saved play token. **New Solo Blitz** starts a fresh local game. Sharing a received challenge forwards the original target.
+
+Inviting friends uploads the completed run's sequence, including the final unsolved code. The server validates each code against the Blitz rules, derives the target from the sequence, and supplies the same keys and puzzles in order. When players overtake the original run, the server extends the shared sequence. The public URL contains only an invitation ID. The private play token and the active score travel separately over HTTPS. Only the server checks invited players’ guesses and the 60-second deadline. Reloading or losing connectivity does not stop that clock. This is a casual comparison. The original run is local and network latency can affect invited players. Clearing browser data or switching browsers allows another attempt.
 
 ### Rare avatars
 
@@ -153,7 +159,8 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **Dealer Challenge** awards the human dealer a point if nobody cracks the code before the game timer expires or everyone uses all attempts. The default limit is two minutes if no limit is set. A correct sealed guess takes precedence. Manual stops give the dealer no point. In a tournament an unfinished deal with no winner is replayed.
 - **Surprise round** selects the difficulty, length (3–6) and category (digits, English, Greek, English plus digits, colors or animals) for each game. A human dealer can still enter the secret. Turning surprise off restores the manual selections.
 - **Achievements** include Lucky Shot for a first-try win, Speed Demon for solving in under ten seconds, Comeback King for winning on the last of at least two attempts and Vault Keeper for a Dealer Challenge win.
-- **Win streaks** appear beside the nickname at two or more consecutive wins. Ordinary dealer turns are skipped. The best streak and collected titles appear in session stats.
+- **Hot streaks** are on in new rooms. The flame on your avatar starts after two consecutive wins, grows after three and turns blue at five. Shared wins count for everyone who solved it. Ordinary dealer turns are skipped. The best streak and collected titles appear in session stats. Toggle **Win streaks** in Game settings. Five surprise messages can also appear on rare results. They never affect points.
+- **Share results → Group photo** makes a 1080-pixel-wide PNG on the device after a multiplayer game. It includes the date, player avatars, nicknames, crowns and awards. The roster excludes spectators, waiting seats and late arrivals who missed that game. The camera, room link, chat, guesses and secret are never used. Choose **Save image**, share from supported browsers or copy the text.
 - **My notes** marks possible symbols per position. Online, a refresh in the same tab can restore notes, locked symbols and an unfinished guess. The game checks the seat, game, round, turn and attempt before restoring edits. On a new attempt, only locks and notes carry over. Leaving or finishing the game clears saved entries. This uses session storage when available. Dealer input and local games are excluded. Each Pass & Play player gets a separate scratchpad in memory.
 - **Share results** opens a preview for the game, current series or tournament, night awards and the table of cumulative room points. Choose a PNG, native sharing where supported, or copy text. Images and text contain nicknames and results. Neither includes invitations, codes, guesses, chat or notes. Nothing is sent automatically.
 
@@ -279,6 +286,8 @@ Run `node tests/transfer.mjs` to move a sealed guess to another profile in a loc
 Run `node tests/levels.mjs` for bilingual offline Solo progression, retry, unlocking, storage and Free play at mobile and desktop sizes.
 
 Run `node tests/blitz.mjs` for offline play, keyboard changes, countdown, replay, early exit, personal bests and both Blitz portraits. The daily tests in `tests/challenges.mjs` cover all four streak thresholds with past dates seeded only in isolated test profiles.
+
+Run `node tests/blitz-friends.mjs` to check sharing, identical keypads, automatic resume, scoring, privacy and the final screen. Set `EXTENDED=1` to include an independent 60-second run with a brief connectivity loss. The extended `tests/night.mjs` run also checks a first-try hat trick and a five-win flame.
 
 Run `node tests/boss.mjs` to check two-stage wins, losses and the avatar rewards. Run `node tests/challenges.mjs` against the server to check two separate daily runs, reload, streaks, sharing, friend invites and result comparison.
 

@@ -94,6 +94,14 @@ try {
   await click(b,'night')
   assert.equal(await b.locator('.night-winners bdi').count(),2)
   await fit(b,'tie')
+  await b.locator('#modal .group-photo').click()
+  await b.locator('.results-preview a[download="crack-the-code-photo.png"]').waitFor()
+  const tie = await b.locator('.results-preview img').getAttribute('alt')
+  assert.ok(tie.includes('Ήρα') && tie.includes('Sam') && tie.includes('Μαρία'))
+  assert.doesNotMatch(tie,/Theo|5832/)
+  if (snapshots) await b.locator('.results-preview img').screenshot({path:'test-results/night-tie-photo.png'})
+  await click(b,'close')
+  await click(b,'night')
   await poster(b,'tie-share')
   await click(host,'rematch')
   await submit(host,'5832','start')
@@ -112,6 +120,8 @@ try {
     assert.equal(await p.locator('#stage .poll b').innerText(),'0/3')
   }
   assert.equal(await host.locator('.my-result').count(), 0)
+  assert.equal(await b.locator('#board .hot-streak.ember').count(),1)
+  assert.equal(await b.locator('.night-winners .hot-flame').count(),1)
   assert.equal(await watcher.locator('.my-result').count(), 0)
   assert.equal(await a.locator('.my-result strong').textContent(), '4/4')
   assert.equal(await b.locator('.my-result strong').textContent(), '3/4')
@@ -127,7 +137,7 @@ try {
     })
   })
   await click(b,'results')
-  for (const [kind,file] of [['game','2'],['series','series'],['night','night'],['totals','totals']]) {
+  for (const [kind,file] of [['game','2'],['series','series'],['night','night'],['photo','photo'],['totals','totals']]) {
     const tab = b.locator(`.share-choices [data-value="${kind}"]`)
     if (kind !== 'game') await tab.click()
     assert.equal(await tab.getAttribute('aria-pressed'),'true')
@@ -144,6 +154,11 @@ try {
   await click(b,'close')
   await fit(a,'final')
   await fit(host,'desktop')
+  await host.locator('#stage .group-photo').click()
+  await host.locator('.results-preview a[download="crack-the-code-photo.png"]').waitFor()
+  assert.match(await host.locator('.results-preview img').getAttribute('alt'),/Πρωταθλητής σειράς · Ήρα/)
+  if (snapshots) await host.locator('.results-preview img').screenshot({path:'test-results/night-photo-el.png'})
+  await click(host,'close')
   await poster(a,'winner-share')
   await click(host,'again')
   await a.locator('.roster .gold-crown').waitFor()
@@ -155,6 +170,21 @@ try {
   await click(a,'stats')
   await click(a,'night')
   assert.equal(await a.locator('#modal .night-winners bdi').innerText(),'Ήρα')
+  if (process.env.EXTENDED) {
+    await click(a,'close')
+    for (let win=3;win<=5;win++) {
+      await click(host,'prepare')
+      await submit(host,'5832','start')
+      await submit(a,'5832')
+      await submit(b,'5838')
+      await b.locator('#board .hot-streak.' + (win===5 ? 'blue' : 'blaze')).waitFor()
+      assert.equal(await b.locator('.hidden-prize').count(),win===3 ? 1 : 0)
+      if (win===3) assert.match(await b.locator('.hidden-prize').innerText(),/Hat trick/)
+      await fit(b,'hot-'+win)
+      if (win!==5) await click(host,'again')
+    }
+    console.log('Passed first-try hat trick and blue flame after five wins')
+  }
   assert.deepEqual(errors,[])
   console.log('Passed reversible rematch votes, spectator, reconnect, avatar picker, crowns, awards, announcements, tied and single night winners and PNGs')
 } finally {

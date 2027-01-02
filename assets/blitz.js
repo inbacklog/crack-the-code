@@ -3,6 +3,15 @@ import { Game } from '../game.js'
 export const blitzDuration = 60_000
 const pools = ['animals','colors','numbers','english','greek','mixed']
 
+export function blitzSettings(index) {
+  const pool = pools[index % pools.length]
+  const length = index === 0 ? 2 : index < 4 ? 3 : 4
+  return {
+    auto:true, mode:'free', visibility:'private', target:1,
+    difficulty:'easy', pool, length, repeats:false, duplicates:false,
+  }
+}
+
 // All vaults in a run share one deadline. Use wall time to include sleep on
 // mobile, and a monotonic timer so a clock correction cannot extend a run.
 export class Blitz {
@@ -10,6 +19,8 @@ export class Blitz {
     this.name = name
     this.avatar = avatar
     this.score = this.attempts = 0
+    // Kept only in this offline run until the player chooses to invite a friend.
+    this.codes = []
     this.game = this.nextVault()
     const start = now(), origin = tick()
     this.elapsed = () => Math.max(now() - start, tick() - origin)
@@ -18,15 +29,11 @@ export class Blitz {
 
   nextVault() {
     const game = new Game()
-    const pool = pools[this.score % pools.length]
-    const length = this.score === 0 ? 2 : this.score < 4 ? 3 : 4
     game.join('solo', this.name)
     game.act('solo', {type:'avatar', avatar:this.avatar})
-    game.act('solo', {type:'settings', settings:{
-      auto:true, mode:'free', visibility:'private', target:1,
-      difficulty:'easy', pool, length, repeats:false, duplicates:false,
-    }})
+    game.act('solo', {type:'settings', settings:blitzSettings(this.score)})
     game.act('solo', {type:'start'})
+    this.codes.push(game.secret)
     return game
   }
 

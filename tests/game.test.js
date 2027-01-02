@@ -1355,10 +1355,10 @@ test('a rematch cannot bypass a tournament schedule or discard a result with an 
   assert.equal(g.game,1)
 })
 
-test('party rules are opt-in and incompatible settings fail before play', () => {
+test('new rooms show hot streaks and incompatible settings fail before play', () => {
   const g = create()
   for (const key of ['surprise', 'streaks', 'achievements', 'tournament', 'dealerChallenge']) {
-    assert.equal(g.settings[key], false)
+    assert.equal(g.settings[key], key === 'streaks')
     rejects(() => g.act('D', { type: 'settings', settings: { [key]: 'yes' } }), 'badSettings')
   }
   assert.equal(g.settings.difficulty, 'easy')
@@ -1505,6 +1505,24 @@ test('awards, best streak and consecutive wins persist across deals and reset fa
   guess(g,'A','5832')
   assert.equal(row(g,'B').streak,0)
   assert.equal(row(g,'B').bestStreak,2)
+})
+
+test('perfect triples appear on the third first-try win only, including ties and sealed rounds', () => {
+  const g = create({mode:'round', rotation:'stay',visibility:'private'})
+  for (let i=1;i<=5;i++) {
+    g.act('D',{type:'start',secret:'5832'})
+    guess(g,'B','5832')
+    assert.equal(row(g,'A','B').perfectTriple,undefined)
+    guess(g,'A',i===2?'5823':'5832')
+    assert.equal(row(g,'A','B').streak,i)
+    assert.equal(row(g,'A','B').perfectTriple,i===3 ? true : undefined)
+    assert.equal(row(g,'B','A').perfectTriple,i===5 ? true : undefined)
+    g.act('D',{type:'again'})
+  }
+  g.act('D',{type:'settings',settings:{streaks:false}})
+  assert.equal(row(g,'A','B').streak,0)
+  g.act('D',{type:'settings',settings:{streaks:true}})
+  assert.equal(row(g,'A','B').streak,0)
 })
 
 test('surprise draws one shared keyboard per game, supports restore and remembers manual rules', () => {

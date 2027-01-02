@@ -97,8 +97,8 @@ const ruleHelp = {
     'Κέρδισε τίτλους με λύση στην πρώτη ή τελευταία προσπάθεια, σε λιγότερο από δέκα δευτερόλεπτα ή με νίκη ως dealer.',
   ],
   streaks: [
-    'Two consecutive wins light a flame beside your name. Losing breaks the streak. Your best run appears in the stats.',
-    'Δύο συνεχόμενες νίκες ανάβουν φλόγα δίπλα στο όνομά σου. Η ήττα σταματά το σερί. Το ρεκόρ φαίνεται στα στατιστικά.',
+    'Two wins in a row light up your avatar. The flame grows at three wins and turns blue at five. A loss resets it.',
+    'Δύο σερί νίκες ανάβουν φλόγες στο avatar σου. Στις τρεις δυναμώνουν και στις πέντε γίνονται μπλε. Η ήττα σβήνει τη φλόγα.',
   ],
   attempts: [
     'The last attempt can still win. Zero gives unlimited guesses, except in Survival where it gives six.',

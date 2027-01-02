@@ -5,7 +5,7 @@ import { avatarCount } from './assets/avatars.js'
 // player ID specified inside a guess.
 export const defaults = Object.freeze({
   length: 4, pool: 'numbers', custom: 'ABC123', repeats: true, difficulty: 'easy',
-  tournament: false, dealerChallenge: false, streaks: false, achievements: false, surprise: false,
+  tournament: false, dealerChallenge: false, streaks: true, achievements: false, surprise: false,
   mode: 'round', attempts: 0, roundTime: 0, gameTime: 0,
   cooldown: 0, duplicates: true, maxPlayers: 12, spectators: true,
   lateJoin: false, target: 3, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false,
@@ -285,7 +285,7 @@ export class Game {
       id, name, avatar: null, online: true, spectator, waiting, ready: false, order: ++this.sequence,
       wins: 0, points: 0, games: 0, totalGuesses: 0, fastestSolve: null, lastReactionAt: null,
       firstTryWins: 0, dealerWins: 0, solveWins: 0, solveTries: 0,
-      streak: 0, bestStreak: 0, badges: []
+      streak: 0, bestStreak: 0, perfectRun: 0, badges: []
     }
     resetPlayer(p)
     if (!spectator && !waiting && this.phase === 'ended') p.arrivedAfterGame = true
@@ -701,6 +701,11 @@ export class Game {
       for (const p of this.members) {
         if (p.id === this.dealer ? !this.settings.dealerChallenge : !p.played) continue
         const won = this.winners.includes(p.id)
+        // A shared win counts. A skipped move or a defensive win isn't a first-try solve.
+        if (!replay && !this.tournament?.cancelled) {
+          p.perfectRun = won && p.id !== this.dealer && !p.skipped && p.history.length === 1
+            ? (p.perfectRun || 0) + 1 : 0
+        }
         if (this.settings.streaks) {
           p.streak = won ? (p.streak || 0) + 1 : 0
           p.bestStreak = Math.max(p.bestStreak || 0, p.streak)
@@ -894,6 +899,8 @@ export class Game {
         waiting: !!p.waiting, arrivedAfterGame: !!p.arrivedAfterGame, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
         firstTryWins: p.firstTryWins ?? 0, dealerWins: p.dealerWins ?? 0,
+        ...(ended && p.perfectRun === 3 && this.winners.includes(p.id) && !this.dealerWin
+          ? {perfectTriple:true} : {}),
         ...(duel ? { duel: { ...duel } } : {}),
         ...(own && p.fewestTries != null ? { fewestTries: p.fewestTries } : {}),
         ...(own && ended && p.id !== this.dealer && p.improved?.length ? { improved: [...p.improved] } : {}),

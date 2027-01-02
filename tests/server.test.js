@@ -126,7 +126,8 @@ test('room chat uses the current seat, reaches only its room and replays no hist
   guest.join(host.code, 'Pat');
   await until(() => guest.view);
   guest.send({ type: 'avatar', avatar: 19 });
-  await until(() => row(host, guest).avatar === 19);
+  // The host may not have received the join snapshot when the guest does.
+  await until(() => row(host, guest)?.avatar === 19);
   const text = 'Καλησπέρα 👩‍💻 <b>Hello</b>';
   guest.socket.send(JSON.stringify({
     op: 'chat', text: '  ' + text + ' ', code: other.code, id: host.view.me, mid: 'fake',

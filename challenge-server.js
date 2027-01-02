@@ -1,7 +1,8 @@
 // Server only. A shared challenge identifies a puzzle, never a player's attempt.
 // Each private attempt has its own token and the same filtered view as a room.
-import { alphabet, Game, normalize, valid } from './game.js';
+import { alphabet, Game, generate, normalize, valid } from './game.js';
 import { avatarCount } from './assets/avatars.js';
+import { blitzDuration, blitzSettings } from './assets/blitz.js';
 
 const DAY = 86_400_000;
 const athens = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Athens' });
@@ -72,6 +73,13 @@ function dailyPuzzle(id) {
     target: null, expires: start + DAY };
 }
 
+function blitzVault(index, secret) {
+  const game = newGame(blitzSettings(index), 0);
+  game.secret = secret;
+  game.choices = [...alphabet(game.settings)].filter(c => secret.includes(c)).join('');
+  return game;
+}
+
 export function createChallenges(store) {
   const db = store || memoryStore();
   const load = async key => {
@@ -83,6 +91,96 @@ export function createChallenges(store) {
     check(ttl > 0, 'expired');
     return db.save(key, revision, value, ttl);
   };
+
+  // Keep the invitation's sequence immutable except for appending more codes
+  // once somebody clears its last vault. A CAS race always uses the same tail.
+  // A small lookahead keeps most guesses to a run lookup and one guarded write.
+  const batchSize = 16;
+  async function nextBlitzBatch(key, index) {
+    let invitation = await load(key);
+    check(invitation, 'expired');
+    if (index === invitation.codes.length) {
+      const { revision, codes, target, expires } = invitation;
+      const extra = Array.from({ length: batchSize }, (_, i) => generate(blitzSettings(index + i)));
+      const extended = { codes: [...codes, ...extra], target, expires };
+      invitation = await save(key, extended, revision) ? extended : await load(key);
+      check(invitation && invitation.codes.length > index, 'expired');
+    }
+    return invitation.codes.slice(index, index + batchSize);
+  }
+
+  async function blitz({ action, id, token, codes, attempt, guess }) {
+    const received = Date.now();
+    if (action === 'blitzCreate') {
+      check(Array.isArray(codes) && codes.length >= 1 && codes.length <= 201);
+      for (const [index, code] of codes.entries()) {
+        check(typeof code === 'string' && code === normalize(code) && valid(code, blitzSettings(index)), 'badCode');
+      }
+      id = crypto.randomUUID();
+      const target = codes.length - 1; // The final vault was still open at the buzzer.
+      check(await save('solo:blitz:' + id, { codes, target, expires: received + 7 * DAY }), 'busy');
+      return { id, target };
+    }
+    check(uuid(id));
+    const key = 'solo:blitz:' + id;
+    const fresh = action === 'blitzStart' && token === undefined;
+    if (fresh) token = crypto.randomUUID();
+    check(action === 'blitzInfo' || uuid(token));
+    if (action === 'blitzInfo') {
+      const invitation = await load(key);
+      check(invitation, 'expired');
+      return { id, target: invitation.target };
+    }
+    const runKey = 'solo:blitzRun:' + token;
+    const respond = (run, game) => {
+      const remaining = game.phase === 'ended' ? 0 : Math.max(0, Math.min(blitzDuration, run.deadline - Date.now()));
+      // The final storage write can straddle the deadline.
+      if (!remaining && game.phase === 'playing') game.act(seat, { type: 'end' });
+      return { kind: 'blitz', id, token, target: run.target, score: run.score,
+        attempts: run.attempts, remaining, early: run.early, view: game.view(seat) };
+    };
+    const persist = ({ revision, ...run }, game) => save(runKey, {
+      ...run, game: { ...game, players: [...game.players] },
+    }, revision);
+
+    if (fresh) {
+      const invitation = await load(key);
+      check(invitation, 'expired');
+      const { target, expires } = invitation;
+      const game = blitzVault(0, invitation.codes[0]);
+      const run = { id, target, expires, score: 0, attempts: 0, early: false,
+        deadline: Date.now() + blitzDuration, next: invitation.codes.slice(1, batchSize) };
+      check(await persist(run, game), 'busy');
+      return respond(run, game);
+    }
+
+    // Concurrent tabs may submit the same attempt, or finish while a guess
+    // is in flight. A losing writer rechecks the committed attempt and phase.
+    for (let retry = 0; retry < 4; retry++) {
+      const run = await load(runKey);
+      check(run && run.id === id, 'expired');
+      let game = Object.assign(new Game(), run.game, { players: new Map(run.game.players) });
+      if (game.phase === 'ended') return respond(run, game);
+      const inTime = received < run.deadline;
+      if (inTime && action === 'blitzGuess') {
+        check(Number.isSafeInteger(attempt) && attempt >= 0 && attempt <= run.attempts);
+        if (attempt < run.attempts) return respond(run, game);
+        check(typeof guess === 'string' && guess.length <= 128, 'badCode');
+        game.act(seat, { type: 'guess', guess });
+        run.attempts++;
+        if (game.winners.length) {
+          run.score++;
+          if (!run.next.length) run.next = await nextBlitzBatch(key, run.score);
+          game = blitzVault(run.score, run.next.shift());
+        }
+      } else if (action === 'blitzEnd' || !inTime) {
+        run.early = inTime;
+        game.act(seat, { type: 'end' });
+      } else return respond(run, game);
+      if (await persist(run, game)) return respond(run, game);
+    }
+    throw Error('busy');
+  }
 
   // The reusable invitation contains no player data. Its roster lives only as
   // long as today's puzzle. A score always comes from a verified daily run,
@@ -145,6 +243,7 @@ export function createChallenges(store) {
 
   return async message => {
     const { action, kind, attempt, guess } = message || {};
+    if (['blitzCreate', 'blitzInfo', 'blitzStart', 'blitzGuess', 'blitzEnd'].includes(action)) return blitz(message);
     if (['boardCreate','boardJoin','board','boardLeave'].includes(action)) return board(message);
     let { token, id } = message || {};
     if (action === 'create') {

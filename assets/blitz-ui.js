@@ -25,7 +25,16 @@ export function createBlitzUI({t, btn, primary, avatar}) {
       t('Race the clock','Κόντρα στον χρόνο')}</small></span>${icon('right')}`, 'daily-link blitz-link')
   }
 
-  function intro(best) {
+  function intro(best, target) {
+    if (target != null) return `<section class="pane solo center blitz-intro">
+      ${watch}<h2>Blitz Challenge</h2>
+      <div class="blitz-duel"><span>${t('Score to beat','Σκορ φίλου')}</span><b id="blitz-target">${target}</b></div>
+      <p>${t('Same codes, same order. Use every key once. Your 60 seconds start when you press play.',
+        'Ίδιοι κωδικοί, ίδια σειρά. Βάλε κάθε σύμβολο μία φορά. Το λεπτό σου αρχίζει μόλις πατήσεις έναρξη.')}</p>
+      <p class="tiny">${t('Stay online. Reloading keeps the clock running.',
+        'Μείνε συνδεδεμένος. Το ρολόι συνεχίζει και με ανανέωση.')}</p>
+      ${primary('blitz-start', t('Start Blitz','Έναρξη Blitz'), 'play')}${back()}
+    </section>`
     const goals = rewardBlitz.map((n,i) => {
       const index = avatarCount - rewardBlitz.length + i
       return `<div>${avatar('',index)}<b>${t(...avatarNames[index-avatarEmoji.length])}</b>
@@ -49,6 +58,9 @@ export function createBlitzUI({t, btn, primary, avatar}) {
           <span aria-live="polite">${icon('unlock',18)}<b id="blitz-score">${run.score}</b>
             <span class="blitz-sr">${t('solved','λύσεις')}</span></span></div>
         <div class="blitz-track"><div id="blitz-bar"></div></div>
+        ${run.token ? `<small class="duel-target">${icon('cup',15)} ${t('Score to beat','Σκορ φίλου')} · ${run.target}</small>
+          <small id="duel-offline" role="status" hidden>${t('Offline. Reconnect for your score. The clock keeps running.',
+            'Χωρίς σύνδεση. Ο χρόνος συνεχίζει. Συνδέσου ξανά για το σκορ σου.')}</small>` : ''}
         <div class="blitz-feedback">${previous || (solved ?
           `<b class="blitz-pop">${icon('check',19)} ${t('Cracked!','Το βρήκες!')} +1</b>` :
           t('Use every key once','Κάθε πλήκτρο μία φορά'))}</div>
@@ -58,14 +70,22 @@ export function createBlitzUI({t, btn, primary, avatar}) {
   }
 
   function result(run, best, reward, reveal, history) {
+    const online = !!run.token
+    const verdict = !online ? '' : run.score > run.target ? t('You won!', 'Κέρδισες!') :
+      run.score === run.target ? t('It’s a tie!', 'Ισοπαλία!') : t('Your friend won!', 'Κέρδισε ο φίλος σου!')
     return `<div class="layout"><div class="stack">
       <section id="blitz-result" class="pane center">
         <div class="blitz-headline">${watch}Blitz · ${run.early ? t('Finished','Τέλος') : t('Time’s up!','Τέλος χρόνου!')}</div>
-        <h2>${run.score === 1 ? t('1 code cracked','1 κωδικός') : t(`${run.score} codes cracked`, `${run.score} κωδικοί`)}</h2>
+        ${online ? `<h2 id="blitz-verdict">${verdict}</h2><div class="blitz-duel">
+          ${t('You','Εσύ')} <b>${run.score} – ${run.target}</b> ${t('Friend','Φίλος')}</div>` :
+          `<h2>${run.score === 1 ? t('1 code cracked','1 κωδικός') : t(`${run.score} codes cracked`, `${run.score} κωδικοί`)}</h2>`}
         <div class="blitz-best">${icon('cup',18)}
           ${run.score > run.priorBest ? t('New personal best!','Νέο ρεκόρ!') : bestLabel() + ' · ' + best}</div>
         <p class="tiny">${t('Total guesses','Σύνολο προσπαθειών')} · ${run.attempts}</p>
-        ${primary('blitz-again', t('Play again','Παίξε ξανά'),'replay')}${back()}
+        ${primary('blitz-again', online ? t('New Solo Blitz','Νέο Σόλο Blitz') : t('Play again','Παίξε ξανά'),'replay')}
+        ${btn('blitz-invite', icon(online ? 'share':'users',19) + (online
+          ? t('Share this challenge','Κοινοποίηση πρόκλησης') : t('Challenge a friend','Προκάλεσε φίλο')),'big purple friend-btn')}
+        ${back()}
       </section>${reward}</div>
       <div class="stack"><section class="pane reveal center"><h3>${icon('unlock')}${t('Last code','Τελευταίος κωδικός')}</h3>
         ${reveal}</section>${history}</div></div>`

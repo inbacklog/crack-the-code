@@ -4,7 +4,8 @@ import { Blitz, blitzDuration } from './assets/blitz.js'
 import { createBlitzUI } from './assets/blitz-ui.js'
 import { openNotes, clearNotes, snapshotNotes, restoreNotes } from './assets/notes.js'
 import { scoreCard, resultsText, resultsImage, nightImage } from './assets/results.js'
-import { leaders, nightRows, funAwards, announcement, bests, rivals } from './assets/night.js'
+import { keepsakeImage, keepsakeText } from './assets/keepsake.js'
+import { leaders, nightRows, funAwards, announcement, bests, rivals, surprise } from './assets/night.js'
 import { clearChampions, readChampions, rememberChampions } from './assets/champions.js'
 import { randomName, randomFace, revealFace, emojiParty } from './assets/fun.js'
 import { playEffect } from './assets/vault-sound.js'
@@ -502,8 +503,18 @@ function crowned(img) {
       <path d="M8 19q10-2 20 0" fill="none" stroke="#fff195" stroke-width="2"/>
     </svg></span></span>`
 }
+function streakFace(p) {
+  const portrait = avatar(p.name,p.avatar)
+  if (!(p.streak >= 2)) return portrait
+  const heat = p.streak >= 5 ? 'blue' : p.streak >= 3 ? 'blaze' : 'ember'
+  return `<span class="hot-streak ${heat}" ${title(t(`${p.streak} wins in a row`,`${p.streak} σερί νίκες`))}>
+    ${portrait}<svg class="hot-flame" viewBox="0 0 32 40" aria-hidden="true">
+      <path d="M17 2c1 10-10 12-9 20-2-2-3-4-3-6C-4 36 13 40 20 38c10-3 14-14 8-24-1 5-4 6-4 6C27 13 23 6 17 2Z" fill="currentColor" stroke="#181536" stroke-linejoin="round" stroke-width="2.4"/>
+      <path d="M17 15c2 6-6 7-5 14l-3-3c-1 15 21 12 14-3l-2 5c1-5 0-9-4-13Z" fill="var(--core)"/>
+      <path d="M16 28q-6 8 1 8 6-1-1-8" fill="#fff9cd"/></svg></span>`
+}
 function playerFace(p) {
-  const portrait = avatar(p.name, p.avatar)
+  const portrait = streakFace(p)
   const img = topIds.has(p.id) ? crowned(portrait) : portrait
   if (!local && chat.canWrite(p)) {
     const hint = t('Private message to ', 'Προσωπικό μήνυμα προς ') + p.name
@@ -839,6 +850,8 @@ function updateTime() {
     clock.textContent = time(Math.ceil(left / 1000) * 1000)
     clock.classList.toggle('urgent', left <= 10000)
     $('#blitz-bar').style.transform = `scaleX(${left/blitzDuration})`
+    const offline = $('#duel-offline')
+    if (offline) offline.hidden = navigator.onLine
   }
   const now = view.phase === 'playing' ? Date.now() + (local ? 0 : net.clockOffset) : view.now
   const digit = $('#count-digit')
@@ -863,8 +876,10 @@ function updateTime() {
   const submit = $('#submit')
   if (submit) {
     const wait = secretSetup ? 0 : Math.ceil((me().nextGuess - now) / 1000)
-    submit.disabled = !!pending || wait > 0 || !valid(draft.code, view.settings, availableKeys())
-    if (wait > 0) submit.textContent = `${t('Wait', 'Αναμονή')} ${wait}s`
+    submit.disabled = !!pending || (clock && (!blitz.remaining() || (blitz.token && !navigator.onLine))) ||
+      wait > 0 || !valid(draft.code, view.settings, availableKeys())
+    if (blitz?.sending) submit.textContent = t('Checking…','Έλεγχος…')
+    else if (wait > 0) submit.textContent = `${t('Wait', 'Αναμονή')} ${wait}s`
     else if (!submit.querySelector('svg')) submit.innerHTML = icon('check') + guessTitle()
   }
 }
@@ -1003,7 +1018,7 @@ function gameExtras() {
     [s.surprise, t('🎲 Surprise', '🎲 Έκπληξη')],
     [s.tournament, t('🏆 Tournament', '🏆 Τουρνουά')],
     [s.dealerChallenge, t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer')],
-    [s.streaks, t('🔥 Win streaks', '🔥 Σερί νικών')],
+    [s.streaks && view.players.some(p => p.streak >= 2), t('🔥 Hot streak', '🔥 Σερί νικών')],
     [s.achievements, t('🏅 Achievements', '🏅 Επιτεύγματα')],
   ].filter(([enabled]) => enabled)
   return types.length ? `<div class="room-extras">${types.map(([,text]) => `<span>${text}</span>`).join('')}</div>` : ''
@@ -1065,6 +1080,7 @@ function shareChoices() {
     else if (!solo() && view.settings.target > 1) choices.push(['series', t('Series', 'Σειρά')])
   }
   if (topIds.size) choices.push(['night', t('Night awards', 'Βραδιά')])
+  if (canTakePhoto()) choices.push(['photo', photoTitle()])
   if (!solo()) choices.push(['totals', t('Final table', 'Τελικός πίνακας')])
   return choices
 }
@@ -1084,7 +1100,8 @@ async function previewResults(kind) {
   modal(heading, tabs + `<div class="results-preview" aria-live="polite"><p>${t('Preparing image…', 'Δημιουργία εικόνας…')}</p></div>`)
   const box = $('.results-preview')
   const night = kind === 'night' ? nightRows(view.players, t) : null
-  const card = night ? null : scoreCard(view, kind, t)
+  const photo = kind === 'photo'
+  const card = night || photo ? null : scoreCard(view, kind, t)
   if (level && kind === 'game') {
     const earned = view.winners.length ? starsFor(level, levelScore(level, me().attempts,firstAttempts)) : 0
     card.title = `${soloTitle()} · ${levelUI.title(level)} · ${label(level.pool,t)}`
@@ -1092,11 +1109,11 @@ async function previewResults(kind) {
     card.rows[0].values[3] = earned + '/3'
     if (firstAttempts) card.rows[0].values[0] = firstAttempts + ' + ' + me().attempts
   }
-  const text = resultsText(card, night)
+  const text = photo ? keepsakeText(view,t) : resultsText(card, night)
   const name = 'crack-the-code-' + (level ? 'level-' + level.number : kind === 'game' ? view.game : kind) + '.png'
   let blob
   try {
-    blob = night ? await nightImage(night, t) : await resultsImage(card, t)
+    blob = photo ? await keepsakeImage(view,t) : night ? await nightImage(night, t) : await resultsImage(card, t)
   } catch { /* Text sharing works even when the device cannot allocate the canvas. */ }
   if (!box.isConnected || !dialog.open) return
   box.innerHTML = ''
@@ -1140,6 +1157,9 @@ async function previewResults(kind) {
 }
 
 const nightTitle = () => t('Player of the night', 'Παίκτης της βραδιάς')
+const photoTitle = () => t('Group photo','Φωτογραφία παρέας')
+const canTakePhoto = () => view.phase === 'ended' && !view.waiting && !view.arrivedAfterGame &&
+  view.players.filter(p => !p.spectator && !p.waiting && !p.arrivedAfterGame).length >= 2
 const shareNightTitle = () => t('Share recap', 'Κοινοποίηση βραδιάς')
 const shareTableButton = () => solo() ? '' : btn('score-image', icon('share',17) +
   t('Share final table', 'Κοινοποίηση τελικού πίνακα'), 'mini share-table', 'data-value="totals"')
@@ -1159,6 +1179,14 @@ function playfulTitles() {
   return `<div class="prizes">${prizes.map(({title, people}) =>
     `<div><b>${title}</b> <span>${people.map(p => esc(p.name)).join(', ')}</span></div>`
   ).join('')}</div>`
+}
+
+function hiddenPrize() {
+  const prize = surprise(view,t,blitz)
+  if (!prize) return ''
+  const [symbol, title, caption] = prize
+  return `<div class="hidden-prize"><span aria-hidden="true">${symbol}</span>
+    <div><b>${title}</b><small>${esc(caption)}</small></div></div>`
 }
 
 function poll() {
@@ -1185,7 +1213,7 @@ function nightCard() {
     <div class="starlight">
       <h3>${lead.title}</h3>
       <div class="night-winners">${lead.people.map(p =>
-        `<div>${crowned(avatar(p.name,p.avatar))}<bdi>${esc(p.name)}</bdi></div>`
+        `<div>${crowned(streakFace(view.players.find(player => player.name === p.name) || p))}<bdi>${esc(p.name)}</bdi></div>`
       ).join('')}</div>
       <span>${lead.value} · ${t('Room total', 'Σύνολο δωματίου')}</span>
     </div>
@@ -1196,6 +1224,7 @@ function nightCard() {
         <strong>${row.people.map(p => esc(p.name)).join(', ')}</strong></div>`
     ).join('')}
       ${btn('night-image',icon('share',18) + shareNightTitle(),'big navy')}
+      ${canTakePhoto() ? btn('score-image', '📸 ' + photoTitle(), 'plain group-photo', 'data-value="photo"') : ''}
     </div>
   </section>`
 }
@@ -1527,7 +1556,7 @@ function ended() {
     const earned = rewardBlitz.map((n,i) => n > blitz.priorBest && n <= blitz.score
       ? rewardNotice(blitzStart+i) : '').join('')
     const reveal = slots(view.secret,view.settings.length) + (me().attempts ? personalResult(me()) : '')
-    return blitzUI.result(blitz, blitzBest(), earned, reveal, me().attempts > 1 ? historyPane() : '')
+    return blitzUI.result(blitz, blitzBest(), hiddenPrize() + earned, reveal, me().attempts > 1 ? historyPane() : '')
   }
   if (challenge) return `<div class="layout"><div class="stack">
       ${challenges.outcome(challenge,view.winners.length > 0,me().attempts)}
@@ -1562,7 +1591,7 @@ function ended() {
     ${local && !solo() ? btn('compare-seats', icon('lock', 16) + t('My guess', 'Η προσπάθειά μου'), 'mini')
       : personalResult(me())}
     ${timers()}
-    ${spotlight()}${playfulTitles()}${poll()}
+    ${hiddenPrize()}${spotlight()}${playfulTitles()}${poll()}
     ${rematch ? primary('rematch', !local && view.poll ? t('Start rematch', 'Ξεκίνα ρεβάνς') : t('Rematch', 'Ρεβάνς'), 'replay') +
       `<small class="rematch-hint">${view.settings.auto
         ? t('Same rules, fresh code.', 'Ίδιοι κανόνες, νέος κωδικός.')
@@ -1944,8 +1973,95 @@ function playLevel(number, second = false) {
   receive(game.view(id))
 }
 
+function inviteBlitz() {
+  if (!blitz || view.phase !== 'ended') return
+  const share = ({id, target}) => {
+    blitz.invite = {id, target}
+    showChallengeShare({
+      text: t(`Crack the Code · Blitz Challenge · Can you beat ${target} in 60 seconds?`,
+        `Crack the Code · Blitz Challenge · Μπορείς να ξεπεράσεις το ${target} σε 60 δευτερόλεπτα;`),
+      url: linkFor(location.href,'blitz',id),
+    })
+  }
+  if (blitz.token) return share(blitz)
+  if (blitz.invite) return share(blitz.invite)
+  loadChallenge('Blitz Challenge',{action:'blitzCreate',codes:blitz.codes},share)
+}
+
+function openBlitz(id, start = false) {
+  const token = book.session(id)?.token
+  const action = token || start ? 'blitzStart' : 'blitzInfo'
+  loadChallenge('Blitz Challenge', {action,kind:'blitz',id,token}, packet => {
+    if (packet.token) return receiveBlitz(packet)
+    blitz = {intro:true,id,target:packet.target}
+    render()
+  })
+}
+
+function recordBlitz() {
+  if (blitz.score <= blitzBest()) return
+  bestInTab = blitz.score
+  save('blitz.best', String(blitz.score))
+}
+
+// Remote runs never construct a local Game for the challenge. Only the server
+// evaluates guesses, advances the sequence and decides which attempts count.
+function receiveBlitz(packet) {
+  const {id,token,score,target,attempts,early,remaining,view:next} = packet
+  const resumed = blitz?.token === token
+  const solved = resumed && score > blitz.score
+  const priorBest = resumed ? blitz.priorBest : blitzBest()
+  const wall = Date.now(), tick = performance.now()
+  const left = resumed && blitz.remaining() > 0 ? Math.min(remaining,blitz.remaining()) : remaining
+  blitz = {id,token,score,target,attempts,early,priorBest,
+    remaining: () => Math.max(0, left - Math.max(Date.now()-wall, performance.now()-tick))}
+  if (!resumed || next.phase === 'ended') book.remember(packet)
+  recordBlitz()
+  next.players[0].name = freeSolo.players.get(freeSolo.host).name
+  next.players[0].avatar = face
+  resetEntry()
+  receive(next)
+  if (next.phase === 'ended' && resumed && score > target) celebrate()
+  else if (solved) feedback('vault')
+}
+
+async function submitBlitz(action, guess) {
+  const run = blitz
+  if (!run?.token || run.sending || view.phase !== 'playing') return
+  run.sending = pending = true
+  updateTime()
+  try {
+    const {id, token, attempts} = run
+    const packet = await challengeRequest(BACKEND, {action,kind:'blitz',id,token,attempt:attempts,guess})
+    if (blitz === run) {
+      receiveBlitz(packet)
+      if (run.finishRequested && packet.view.phase === 'playing') finishBlitz()
+    }
+  } catch (e) {
+    if (blitz !== run) return
+    run.sending = run.finishRequested = false
+    run.retryAt = Date.now() + 3000
+    if (e.message === 'expired') {
+      exitBlitz()
+      return error('expired')
+    }
+    error(e.message)
+    updateTime()
+  }
+}
+
+function exitBlitz() {
+  if (blitz?.id) history.replaceState(null,'',location.pathname)
+  blitz = null
+  local = freeSolo
+  receive(local.view(local.host))
+  globalThis.scrollTo(0,0)
+}
+
 function startBlitz() {
   if (!blitz || !solo() || !['lobby','ended'].includes(view.phase)) return
+  if (blitz.id && blitz.intro) return openBlitz(blitz.id, true)
+  if (blitz.token) history.replaceState(null,'',location.pathname)
   const player = freeSolo.players.get(freeSolo.host)
   blitz = new Blitz(player.name, player.avatar)
   blitz.priorBest = blitzBest()
@@ -1954,6 +2070,14 @@ function startBlitz() {
 }
 
 function finishBlitz() {
+  if (blitz?.token) {
+    dismiss()
+    if (blitz.sending) {
+      blitz.finishRequested = true
+      return
+    }
+    return submitBlitz('blitzEnd')
+  }
   if (!blitz?.game || view.phase !== 'playing') return
   blitz.finish()
   receive(local.view(local.host))
@@ -1961,18 +2085,18 @@ function finishBlitz() {
 }
 
 function checkBlitzClock() {
+  if (blitz?.token && view.phase === 'playing' && !blitz.remaining() && !blitz.sending &&
+      !(blitz.retryAt > Date.now()) && navigator.onLine) return submitBlitz('blitzStart')
   if (blitz?.game && view.phase === 'playing' && !blitz.remaining()) finishBlitz()
 }
 
 function guessBlitz(guess) {
+  if (blitz.token) return submitBlitz('blitzGuess',guess)
   const solved = blitz.guess(guess)
   if (blitz.game.phase === 'ended') return finishBlitz()
   resetEntry()
   if (solved) {
-    if (blitz.score > blitzBest()) {
-      bestInTab = blitz.score
-      save('blitz.best', String(blitz.score))
-    }
+    recordBlitz()
     local = blitz.game
     feedback('vault')
   }
@@ -1980,7 +2104,7 @@ function guessBlitz(guess) {
 }
 
 function soloLobby(s) {
-  if (blitz) return blitzUI.intro(blitzBest())
+  if (blitz) return blitzUI.intro(blitzBest(),blitz.target)
   if (level) return levelUI.map(level, progress)
   const pools = ['numbers','colors','animals','greek','english','mixed']
   const sample = { numbers:'123', greek:'ΑΒΓ', english:'ABC', mixed:'A7Z' }
@@ -2426,12 +2550,10 @@ document.addEventListener('click', async (e) => {
     case 'blitz-exit':
       if (view.phase === 'playing') {
         confirmAction('blitz-end', t('End Blitz now? The clock is running.', 'Λήξη Blitz; Ο χρόνος μετράει.'))
-      } else {
-        blitz = null
-        local = freeSolo
-        receive(local.view(local.host))
-        globalThis.scrollTo(0,0)
-      }
+      } else exitBlitz()
+      break
+    case 'blitz-invite':
+      inviteBlitz()
       break
     case 'blitz-end':
       finishBlitz()
@@ -2760,7 +2882,13 @@ setInterval(() => {
 }, 200)
 $('#sky').innerHTML = city()
 const invitation = new URL(location.href).searchParams
-if (!room && (invitation.has('challenge') || invitation.has('daily') || invitation.has('board'))) {
+if (!room && invitation.has('blitz')) {
+  clearEntry()
+  newSolo()
+  const id = invitation.get('blitz')
+  if (challengeId(id)) openBlitz(id)
+  else error('expired')
+} else if (!room && (invitation.has('challenge') || invitation.has('daily') || invitation.has('board'))) {
   clearEntry()
   newSolo()
   const id = invitation.get('challenge')

@@ -1,10 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { announcement, funAwards, leaders, nightRows } from '../assets/night.js'
+import { announcement, funAwards, leaders, nightRows, surprise } from '../assets/night.js'
 import { scoreCard, resultsText } from '../assets/results.js'
 
 const en = english => english
 const el = (_, greek) => greek
+
+test('hidden surprises use only completed games, respect ties, and never leak a clue', () => {
+  const v = {...scenario(),secret:'1111'}
+  assert.equal(surprise({...v,phase:'playing'},en),undefined)
+  assert.equal(surprise({...v,waiting:true},en),undefined)
+  assert.equal(surprise({...v,dealerWin:true},en),undefined)
+  assert.equal(surprise(v,el)[0],'🦜')
+  v.secret = '5885'
+  assert.equal(surprise(v,en)[0],'🪞')
+  v.winners = ['a','b','c']
+  assert.equal(surprise(v,en)[0],'🛸')
+  v.players[0].perfectTriple = true
+  assert.equal(surprise(v,en)[0],'🎩')
+  assert.ok(surprise(v,en)[2].endsWith('Ήρα'))
+  assert.equal(surprise(v,en,{attempts:3,score:3})[0],'⚡')
+  assert.equal(surprise(v,en,{attempts:4,score:3}),undefined)
+})
 function scenario() {
   const players = [
     {id:'a', name:'Ήρα', avatar:22, points:3, wins:2, solveWins:2, solveTries:3, firstTryWins:1, fastestSolve:1432, dealerWins:1},

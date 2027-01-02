@@ -7,6 +7,8 @@ test('Blitz ramps from two to four symbols and resets only the current puzzle', 
   const run = new Blitz('Luna', 1, () => ms, () => ms)
   for (let i = 0; i < 9; i++) {
     const game = run.game
+    assert.equal(run.codes.length,i+1)
+    assert.equal(run.codes[i],game.secret)
     const {settings, choices, players, secret} = game.view('solo')
     assert.equal(secret, null)
     assert.equal(settings.length, i === 0 ? 2 : i < 4 ? 3 : 4)

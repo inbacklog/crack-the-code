@@ -90,6 +90,7 @@ try {
   await b.locator('.night-card [data-record=defense]').filter({hasText:'Ήρα'}).waitFor()
   assert.match(await b.locator('.leaders').innerText(),/Ήρα/)
   assert.match(await b.locator('#board .streak').first().innerText(),/3/)
+  assert.equal(await b.locator('#board .hot-streak.blaze').count(), 1)
   await snap(b,'party-final')
   await click(b,'results')
   await b.waitForFunction(()=>document.querySelector('.results-preview img')?.naturalWidth===1080)

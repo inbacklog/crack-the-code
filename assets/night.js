@@ -10,6 +10,30 @@ export function leaders(players) {
   return bestOf(players.filter(p => !p.spectator && !p.waiting && p.points > 0), p => p.points)
 }
 
+// Only inspect public results at the reveal. At most one surprise per game.
+export function surprise(view, t, blitz) {
+  if (view.phase !== 'ended' || view.waiting || view.arrivedAfterGame) return
+  if (blitz) {
+    if (blitz.score >= 3 && blitz.score === blitz.attempts) {
+      return ['⚡', t('No fingerprints!', 'Ούτε αποτύπωμα!'),
+        t('Three or more vaults, no wrong guesses.', 'Τουλάχιστον τρεις λύσεις, κανένα λάθος.')]
+    }
+    return
+  }
+  if (!view.winners.length || view.dealerWin || view.tournament?.replay) return
+  const trio = view.players.filter(p => p.perfectTriple && view.winners.includes(p.id))
+  if (trio.length) return ['🎩', t('Hat trick!', 'Χατ τρικ!'),
+    t('Three first-try wins in a row', 'Τρεις σερί νίκες με την πρώτη') + ' · ' + trio.map(p => p.name).join(', ')]
+  if (view.winners.length >= 3) return ['🛸', t('Hive mind detected', 'Εντοπίστηκε τηλεπάθεια!'),
+    t('Who gave everyone the same brain?', 'Ποιος μοίρασε τον ίδιο εγκέφαλο σε όλους;')]
+  const code = view.secret
+  if (!code || code.length < 4) return
+  if (new Set(code).size === 1) return ['🦜', t('Polly wants a password', 'Παπαγάλος στη θυρίδα!'),
+    t('One key did all the work.', 'Ένα πλήκτρο έκανε όλη τη δουλειά.')]
+  if ([...code].reverse().join('') === code) return ['🪞', t('Mirror, mirror…', 'Καθρέφτη, καθρεφτάκι…'),
+    t('Even backwards, it opens the vault.', 'Ακόμη κι ανάποδα, ανοίγει το χρηματοκιβώτιο.')]
+}
+
 function plural(n, one, many) {
   return n + ' ' + (n === 1 ? one : many)
 }

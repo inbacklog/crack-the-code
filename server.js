@@ -469,7 +469,7 @@ async function serveChallenge(request, info, url) {
     }
     message = JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
   } catch { return fail(400, 'invalid'); }
-  if (['create', 'boardCreate'].includes(message?.action) && throttle(budget.links ??= {}, 20, 5000)) {
+  if (['create', 'boardCreate', 'blitzCreate'].includes(message?.action) && throttle(budget.links ??= {}, 20, 5000)) {
     return fail(429, 'rateLimit');
   }
   try {
