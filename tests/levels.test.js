@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { alphabet, Game } from '../game.js'
-import { createProgress, levels, levelSettings, starsFor } from '../assets/levels.js'
+import { createProgress, isBoss, levels, levelScore, levelSettings, starsFor } from '../assets/levels.js'
+import { createLevelUI } from '../assets/level-ui.js'
 
 function store(raw = null) {
   return {
@@ -55,13 +56,67 @@ test('all 24 levels can be completed in order through the same solo game', () =>
     const result = game.view('solo')
     assert.equal(result.phase, 'ended')
     assert.deepEqual(result.winners, ['solo'])
-    assert.equal(progress.record(level.number, result.players[0].attempts), 3)
+    const first = result.players[0].attempts
+    let score = levelScore(level, first)
+    if (isBoss(level)) {
+      assert.equal(score, 0)
+      assert.equal(progress.record(level.number, score), 0)
+      assert.equal(progress.cleared, i)
+      game.act('solo', {type: 'rematch', game: game.game})
+      assert.equal(game.view('solo').players[0].attempts, 0)
+      assert.equal(game.view('solo').limit, level.attempts)
+      game.act('solo', {type: 'guess', guess: game.secret})
+      score = levelScore(level, game.view('solo').players[0].attempts, first)
+    }
+    assert.equal(progress.record(level.number, score), 3)
     game.act('solo', {type: 'again'})
   }
   assert.equal(progress.cleared, 24)
   assert.equal(progress.unlocked, 24)
   assert.equal(progress.stars, 72)
   assert.equal(progress.record(25, 1), 0)
+})
+
+test('a boss awards the lower rating across both codes and preserves earlier bests', () => {
+  const bosses = levels.filter(isBoss)
+  assert.deepEqual(bosses.map(l => l.number), [6,12,18,24])
+  const progress = createProgress(store(JSON.stringify(Array(24).fill(1))))
+  for (const level of bosses) {
+    assert.equal(levelScore(level, 1), 0)
+    assert.equal(levelScore(level, 1, level.attempts+1), 0)
+    assert.equal(levelScore(level, 0, 1), 0)
+    assert.equal(levelScore(level, level.attempts, 1), level.attempts)
+    assert.equal(levelScore(level, 1, level.silver), level.silver)
+    assert.equal(progress.record(level.number, levelScore(level, 1, level.silver)), 2)
+    assert.equal(progress.best(level.number), 1)
+  }
+  assert.equal(progress.stars, 72)
+})
+
+test('boss screens withhold completion until the second code and offer both stages on retry', () => {
+  const progress = createProgress(store(JSON.stringify(Array(5).fill(1))))
+  const boss = levels[5]
+  for (const lang of [0,1]) {
+    const t = (...labels) => labels[lang]
+    const btn = (act, text) => `<button data-act="${act}">${text}</button>`
+    const ui = createLevelUI({t, btn, primary:btn})
+    assert.match(ui.map(boss,progress), /boss-crown/)
+    assert.match(ui.mission(boss,progress), /1\/2/)
+    assert.match(ui.mission(boss,progress,5), /2\/2/)
+    const first = ui.result(boss,progress,true,5)
+    assert.match(first, /boss-next/)
+    assert.doesNotMatch(first, /level-next|level-prize/)
+    const failure = ui.result(boss,progress,false,boss.attempts,5)
+    assert.match(failure, /level-retry/)
+    assert.doesNotMatch(failure, /level-next|boss-next/)
+    const second = ui.result(boss,progress,true,3,5)
+    assert.match(second, /level-next/)
+    assert.match(second, /2 of 3 stars|2 από 3 αστέρια/)
+    assert.doesNotMatch(second, /boss-next/)
+    const last = ui.result(levels[23],progress,true,2,1)
+    assert.doesNotMatch(last, /level-next|boss-next/)
+    assert.match(last, /All 24|και τα 24/)
+  }
 })
 
 test('invalid submissions cost no move, and a loss can be retried', () => {

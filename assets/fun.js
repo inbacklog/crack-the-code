@@ -1,3 +1,5 @@
+import { avatarUnlocked } from './avatars.js'
+
 // Keep every name within the room's 20-character limit, including on mobile.
 const names = [
   ['Agent Feta', 'Πράκτορας Φέτα'],
@@ -60,9 +62,12 @@ export function randomName(t, used) {
   return choices[Math.floor(Math.random() * choices.length)]
 }
 
-export function randomFace(count, current) {
-  const index = Math.floor(Math.random() * (count - 1))
-  return index < current ? index : index + 1
+export function randomFace(count, current, stars = 0) {
+  const faces = []
+  for (let i = 0; i < count; i++) {
+    if (i !== current && avatarUnlocked(i, stars)) faces.push(i)
+  }
+  return faces[Math.floor(Math.random() * faces.length)]
 }
 
 function effect(className, duration, label) {

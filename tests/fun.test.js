@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomName, randomFace } from '../assets/fun.js'
-import { avatarNames, avatarEmoji, avatarCount, avatarArt, avatarIndex } from '../assets/avatars.js'
+import {
+  avatarNames, avatarEmoji, avatarCount, avatarArt, avatarIndex, avatarUnlocked, baseAvatarCount, rewardStars,
+} from '../assets/avatars.js'
 import { Game } from '../game.js'
 
 test('both nickname sets fit the form, avoid repeats and fill a 32-seat room', () => {
@@ -36,17 +38,43 @@ test('the llama and every other named portrait render as distinct, self-containe
   assert.equal(avatarArt(avatarCount), '')
 })
 
-test('mystery avatar skips the current portrait even at both ends of the picker', t => {
-  const count = avatarCount
+test('only earned portraits unlock and defaults retain their original indices', () => {
+  assert.equal(baseAvatarCount, 32)
+  assert.equal(avatarCount, 36)
+  assert.deepEqual(rewardStars, [3, 12, 30, 54])
+  for (let i = 0; i < baseAvatarCount; i++) {
+    assert.ok(avatarUnlocked(i))
+    assert.equal(avatarIndex('Guest', i), i)
+  }
+  for (const [i, stars] of rewardStars.entries()) {
+    const face = baseAvatarCount + i
+    assert.ok(!avatarUnlocked(face))
+    assert.ok(!avatarUnlocked(face, stars - 1))
+    assert.ok(avatarUnlocked(face, stars))
+    assert.ok(avatarUnlocked(face, 72))
+    // Earned portraits still render on screens of players without those rewards.
+    assert.equal(avatarIndex('Guest', face), face)
+  }
+  for (const invalid of [-1, 0.5, '2', avatarCount, null]) assert.ok(!avatarUnlocked(invalid, 72))
+  for (let i = 0; i < 128; i++) {
+    assert.equal(avatarIndex(String.fromCodePoint(128 + i)), i % baseAvatarCount)
+  }
+})
+
+test('mystery avatar offers all available portraits except the current one', t => {
   const roll = t.mock.method(Math, 'random')
-  for (let current = 0; current < count; current++) {
-    const choices = new Set()
-    for (let i = 0; i < count - 1; i++) {
-      roll.mock.mockImplementation(() => (i + .5) / (count - 1))
-      const face = randomFace(count, current)
-      assert.ok(face >= 0 && face < count && face !== current)
-      choices.add(face)
+  for (const stars of [undefined, 2, 3, 11, 12, 29, 30, 53, 54, 72]) {
+    const count = baseAvatarCount + rewardStars.filter(min => stars >= min).length
+    for (let current = 0; current < avatarCount; current++) {
+      const length = count - Number(current < count)
+      const choices = new Set()
+      for (let i = 0; i < length; i++) {
+        roll.mock.mockImplementation(() => (i + .5) / length)
+        const face = randomFace(avatarCount, current, stars)
+        assert.ok(face >= 0 && face < count && face !== current)
+        choices.add(face)
+      }
+      assert.equal(choices.size, length)
     }
-    assert.equal(choices.size, count - 1)
   }
 })

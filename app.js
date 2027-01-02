@@ -1,5 +1,5 @@
 import { alphabet, cheers, Game, generate, normalize, reactions, valid } from './game.js'
-import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
+import { avatarArt, avatarEmoji, avatarIndex, avatarNames, avatarUnlocked, baseAvatarCount, rewardStars } from './assets/avatars.js'
 import { openNotes, clearNotes, snapshotNotes, restoreNotes } from './assets/notes.js'
 import { scoreCard, resultsText, resultsImage, nightImage } from './assets/results.js'
 import { leaders, nightRows, funAwards, announcement, bests, rivals } from './assets/night.js'
@@ -16,8 +16,10 @@ import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
 import { city, icon } from './icons.js'
 import { bindSettings, label, readSettings, settingsForm } from './settings.js'
-import { createProgress, levels, levelSettings, starsFor } from './assets/levels.js'
+import { createProgress, isBoss, levels, levelScore, levelSettings, starsFor } from './assets/levels.js'
 import { chapterStart, createLevelUI } from './assets/level-ui.js'
+import { athensDay, challengeBook, challengeId, challengeRequest, invitePayload, linkFor } from './assets/challenges.js'
+import { createChallengeUI } from './assets/challenge-ui.js'
 
 const $ = (s) => document.querySelector(s)
 const stage = $('#stage'), dialog = $('#modal')
@@ -50,7 +52,10 @@ const passTitle = () => t('Pass & Play', 'Στην ίδια συσκευή')
 const soloTitle = () => t('Solo', 'Σόλο')
 const solo = () => local?.players.size === 1
 const levelUI = createLevelUI({t, btn, primary})
-let progress, freeSolo, level
+const progress = createProgress()
+const book = challengeBook()
+const challenges = createChallengeUI({t, btn, primary, book})
+let freeSolo, level, firstAttempts = 0, reward, challenge, friendId, lastKeys
 const settingsTitle = () => t('Game settings', 'Ρυθμίσεις παιχνιδιού')
 const how = () => t('How to play', 'Πώς παίζεται')
 const codeTitle = () => t('Room code', 'Κωδικός δωματίου')
@@ -80,7 +85,8 @@ const canStart = () => !!local || view.me === (view.dealer || view.host)
 let topIds = new Set()
 const faces = [...avatarEmoji, ...avatarNames]
 const artStart = faces.length - avatarNames.length
-let face = Number(read('avatar') ?? artStart + Math.floor(Math.random() * avatarNames.length))
+let face = Number(read('avatar') ?? -1)
+if (!avatarUnlocked(face, progress.stars)) face = artStart + Math.floor(Math.random() * (baseAvatarCount - artStart))
 const avatar = (name, choice) => {
   const i = avatarIndex(name, choice)
   if (i >= artStart) return `<span aria-hidden="true" class="avatar illustrated">${avatarArt(i)}</span>`
@@ -143,6 +149,7 @@ function toast(message, llama = false) {
 function error(code) {
   pending = false
   const messages = {
+    expired: t('This challenge expired. Try a new one.', 'Η πρόκληση έληξε. Δοκίμασε μια νέα.'),
     invalidName: t('Choose a nickname with 1–20 characters.', 'Διάλεξε ψευδώνυμο με 1–20 χαρακτήρες.'),
     nameTaken: t('Name taken. Use your original browser or recovery PIN.', 'Το όνομα χρησιμοποιείται. Μπες από τον αρχικό browser ή με το PIN επιστροφής.'),
     invalidPin: t('Check the nickname and PIN. The PIN may have expired.', 'Έλεγξε το ψευδώνυμο και το PIN. Το PIN μπορεί να έχει λήξει.'),
@@ -435,17 +442,19 @@ function chooseAvatar(id) {
     t('Choose avatar', 'Διάλεξε avatar'),
     `${btn('mystery', icon('dice', 21) + t('Mystery avatar', 'Avatar έκπληξη') + icon('spark', 19), 'mystery-btn', `data-id="${esc(id)}"`)}
     <div class="faces">${
-      faces.map((_, i) => (i + artStart) % faces.length).map((i) =>
-        btn(
-          'face',
-          avatar('', i),
-          'avatar-btn',
-          `data-value="${i}" data-id="${esc(id)}" ${title(i < artStart ? faces[i] : t(...faces[i]))} aria-pressed="${
+      faces.map((_, i) => (i + artStart) % faces.length).map(i => {
+        const cost = rewardStars[i-baseAvatarCount]
+        const locked = !avatarUnlocked(i, progress.stars)
+        const caption = i < artStart ? faces[i] : t(...faces[i])
+        const suffix = locked ? t(` · Earn ${cost} stars in Solo`, ` · Κέρδισε ${cost} αστέρια στο Σόλο`) : ''
+        const badge = !cost ? '' : `<span class="avatar-cost">${locked ? icon('lock',11) : icon('check',11)} ${cost}★</span>`
+        return btn('face', avatar('', i) + badge, 'avatar-btn',
+          `data-value="${i}" data-id="${esc(id)}" ${title(caption+suffix)} aria-pressed="${
             i === (who ? avatarIndex(who.name, who.avatar) : face)
-          }"`,
-        )
-      ).join('')
-    }</div>`,
+          }" ${locked ? 'disabled' : ''}`)
+      }).join('')
+    }</div>
+    <p class="tiny center">${t('Solo stars unlock special avatars.', 'Τα αστέρια στο Σόλο ξεκλειδώνουν νέα avatar.')} ★ ${progress.stars}/72</p>`,
   )
 }
 
@@ -1032,10 +1041,11 @@ async function previewResults(kind) {
   const night = kind === 'night' ? nightRows(view.players, t) : null
   const card = night ? null : scoreCard(view, kind, t)
   if (level && kind === 'game') {
-    const earned = view.winners.length ? starsFor(level, me().attempts) : 0
+    const earned = view.winners.length ? starsFor(level, levelScore(level, me().attempts,firstAttempts)) : 0
     card.title = `${soloTitle()} · ${levelUI.title(level)} · ${label(level.pool,t)}`
     card.headers[3] = t('Stars', 'Αστέρια')
     card.rows[0].values[3] = earned + '/3'
+    if (firstAttempts) card.rows[0].values[0] = firstAttempts + ' + ' + me().attempts
   }
   const text = resultsText(card, night)
   const name = 'crack-the-code-' + (level ? 'level-' + level.number : kind === 'game' ? view.game : kind) + '.png'
@@ -1304,6 +1314,10 @@ function countdown() {
 }
 
 function controls() {
+  if (challenge) return `<div class="line controls">
+    ${btn('solo-return', icon('back',16) + soloTitle(), 'mini')}
+    ${btn('finish', icon('stop',16) + t('End', 'Λήξη'), 'mini')}
+  </div>`
   return `<div class="line controls"><div class="row">
     ${tool('rules', 'sliders', settingsTitle())}
     ${tool('scores', 'cup', level ? t('Star goals','Στόχοι αστεριών') : t('Live scores', 'Βαθμολογία'))}
@@ -1383,7 +1397,7 @@ function playing() {
     ${primary('pass', t('Hide & pass', 'Απόκρυψη και αλλαγή'), 'phone')}`
   } else if (p.canGuess) {
     body = `${view.turn === view.me && !local ? `<div class="turn-cue">${icon('bell',18)}${turnTitle()}</div>` : ''}
-    <div class="line"><h2>${level ? levelUI.title(level) : local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
+    <div class="line"><h2>${level ? levelUI.title(level) : local && !challenge ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
     <small>${t('Try', 'Προσπάθεια')} ${p.attempts + 1 + (view.limit ? p.skipped || 0 : 0)}${view.limit ? ' / ' + view.limit : ''}</small></div>${
       editor(false)
     }`
@@ -1396,10 +1410,11 @@ function playing() {
     }</h2>`}
   return `<div class="layout"><div class="stack">
     <section class="pane play center">${controls()}
-    <div class="play-detail">${level ? `${soloTitle()} · ${label(level.pool,t)}` :
+    <div class="play-detail">${challenge ? challengeHeader() : level ? `${soloTitle()} · ${label(level.pool,t)}` :
       `${solo() ? soloTitle() : label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}`}
+      ${isBoss(level) ? ' · ' + t('Code ', 'Κωδικός ') + (firstAttempts ? 2 : 1) + '/2' : ''}
       ${s.dealerChallenge ? ' · ' + t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer') : ''}</div>
-      ${timers()}${
+      ${challenge ? '' : timers()}${
     scored && !pass?.done
       ? `<div class="last-score${near ? ' near-miss' : ''}">${near ? almost : t('Last guess', 'Τελευταία προσπάθεια')} <strong>${
         ratio(p.latest)
@@ -1410,8 +1425,9 @@ function playing() {
     ${p.id !== view.dealer && !p.spectator && view.phase === 'playing' && !pass?.done
       ? btn('notes', icon('notes', 17) + notesTitle(), 'mini personal-notes') : ''}
     ${reactionStrip()}</section>
-    ${level ? '' : historyPane()}</div><div class="stack">
-    ${level ? historyPane() + levelUI.mission(level,progress) : board() + tournamentPanel() + statsLink()}</div></div>`
+    ${level || challenge ? '' : historyPane()}</div><div class="stack">
+    ${challenge ? historyPane() + challenges.info(challenge) : level ? historyPane() + levelUI.mission(level,progress,firstAttempts)
+      : board() + tournamentPanel() + statsLink()}</div></div>`
 }
 function personalResult(player) {
   if (view.phase !== 'ended' || !player?.rank || player.id === view.dealer || player.spectator || player.waiting) return ''
@@ -1456,13 +1472,20 @@ function showSeatResult(id) {
 }
 
 function ended() {
+  if (challenge) return `<div class="layout"><div class="stack">
+      ${challenges.outcome(challenge,view.winners.length > 0,me().attempts)}
+      <section class="pane reveal center"><h3>${icon('unlock')}${t('The secret code','Ο μυστικός κωδικός')}</h3>
+        ${slots(view.secret,view.settings.length)}${personalResult(me())}</section>
+    </div><div class="stack">${historyPane()}${challenge.kind === 'friend' ? challenges.info(challenge) : ''}</div></div>`
   if (level) {
+    const halfway = isBoss(level) && !firstAttempts && view.winners.length
     return `<div class="layout"><div class="stack">
-      ${levelUI.result(level,progress,view.winners.length > 0,me().attempts)}
+      ${levelUI.result(level,progress,view.winners.length > 0,me().attempts,firstAttempts)}
+      ${rewardNotice()}
       <section class="pane reveal center"><h3>${icon('unlock')}${t('The secret code','Ο μυστικός κωδικός')}</h3>
         ${slots(view.secret,level.length)}${personalResult(me())}${timers()}
-        ${btn('results', icon('share',17) + shareTitle(), 'mini share-results')}
-      </section></div><div class="stack">${historyPane()}${levelUI.mission(level,progress)}</div></div>`
+        ${halfway ? '' : btn('results', icon('share',17) + shareTitle(), 'mini share-results') + friendButton()}
+      </section></div><div class="stack">${historyPane()}${levelUI.mission(level,progress,firstAttempts)}</div></div>`
   }
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   const rematch = admin() && !activeTournament()
@@ -1500,6 +1523,7 @@ function ended() {
       : `<p>${t('Waiting for the next game…', 'Αναμονή για την επόμενη παρτίδα…')}</p>`
   }
     ${btn('results', icon('share', 17) + shareTitle(), 'mini share-results')}
+    ${friendButton()}
     ${final ? '' : nightButton()}
     ${view.settings.achievements ? btn('collection',icon('medal',17)+collectionTitle(),'mini share-results') : ''}
     ${winnerCheers()}</section>
@@ -1585,8 +1609,16 @@ function receive(next) {
     clearNotes()
   }
   view = next
+  if (solo() && !challenge && next.phase === 'playing') {
+    lastKeys = next.choices
+    friendId = reward = null
+  }
   if (level && phaseChange && next.phase === 'ended' && next.winners.includes(next.me)) {
-    progress.record(level.number, me().attempts)
+    const score = levelScore(level, me().attempts, firstAttempts)
+    const before = progress.stars
+    if (score) progress.record(level.number, score)
+    const i = rewardStars.findIndex(n => before < n && progress.stars >= n)
+    if (i !== -1) reward = baseAvatarCount + i
   }
   if (!next.waiting && !next.arrivedAfterGame && phaseChange && next.phase === 'ended' && !solo()) rememberChampions(next)
   topIds = new Set(solo() ? [] : leaders(view.players).map(p => p.id))
@@ -1650,9 +1682,143 @@ function status(s) {
     render()
   }
 }
+function rewardNotice() {
+  if (!reward) return ''
+  return `<section class="pane reward-notice">
+    ${avatar('',reward)}
+    <div><small>${t('Avatar unlocked!', 'Νέο avatar!')}</small><strong>${t(...faces[reward])}</strong></div>
+    ${face === reward ? icon('check') : btn('use-reward', t('Use','Επιλογή'),'mini')}
+  </section>`
+}
+
+function friendButton() {
+  if (!solo() || challenge || !view.winners.length || !lastKeys || me().attempts > 999) return ''
+  return btn('invite-friend', icon('users',18) + t('Challenge a friend', 'Προκάλεσε φίλο'), 'big purple friend-btn')
+}
+
+function showChallengeShare({text,url}) {
+  const full = text + '\n' + url
+  modal(shareTitle(), `<div class="challenge-share">
+    <p>${esc(text)}</p><input readonly aria-label="URL" value="${esc(url)}">
+    ${navigator.share ? primary('native-challenge', t('Share','Κοινοποίηση'),'share') : ''}
+    ${btn('copy-challenge',icon('copy',18) + t('Copy link','Αντιγραφή link'), 'big navy')}
+    ${btn('copy-score', t('Copy text and link','Αντιγραφή κειμένου και link'),'plain')}
+    </div>`)
+  const box = $('.challenge-share')
+  const copyText = async value => {
+    try { await navigator.clipboard.writeText(value); toast(t('Copied!', 'Αντιγράφηκε!')) }
+    catch {
+      const field = document.createElement('textarea')
+      field.value = value
+      field.readOnly = true
+      box.querySelector('input,textarea').replaceWith(field)
+      field.select()
+    }
+  }
+  box.querySelector('[data-act=copy-challenge]').onclick = () => copyText(url)
+  box.querySelector('[data-act=copy-score]').onclick = () => copyText(full)
+  const native = box.querySelector('[data-act=native-challenge]')
+  if (native) native.onclick = async () => {
+    try { await navigator.share({ title:'Crack the Code', text, url }) }
+    catch (e) { if (e.name !== 'AbortError') await copyText(full) }
+  }
+}
+
+async function loadChallenge(heading, request, ready) {
+  modal(heading, `<p class="challenge-status" role="status">${t('Opening the vault…','Ανοίγει το χρηματοκιβώτιο…')}</p>`)
+  const status = $('.challenge-status')
+  try {
+    if (!navigator.onLine) throw Error('network')
+    const packet = await challengeRequest(BACKEND,request)
+    if (!dialog.open || !status.isConnected) return
+    dismiss()
+    ready(packet)
+  } catch (e) {
+    if (!status.isConnected || !dialog.open) return
+    const expired = ['expired','invalid'].includes(e.message)
+    status.textContent = expired ? t('This link is invalid or has expired.', 'Το link δεν ισχύει ή έληξε.')
+      : e.message === 'rateLimit' ? t('Wait a moment and retry.', 'Περίμενε λίγο και δοκίμασε ξανά.')
+      : t('This challenge needs a connection. Levels and Free play work offline.',
+        'Η πρόκληση χρειάζεται σύνδεση. Τα Επίπεδα και το Ελεύθερο παιχνίδι λειτουργούν offline.')
+    if (!expired) {
+      status.insertAdjacentHTML('afterend', primary('retry-open', t('Retry','Δοκίμασε ξανά'),'replay'))
+      dialog.querySelector('[data-act=retry-open]').onclick = () => loadChallenge(heading,request,ready)
+    }
+  }
+}
+
+function inviteFriend() {
+  if (!friendButton()) return
+  const share = ({id}) => {
+    friendId = id
+    const score = challenges.count(me().attempts)
+    showChallengeShare({
+      text: t(`Crack the Code · I solved it in ${score}. Can you match or beat me? Link valid for 7 days.`,
+        `Crack the Code · Το βρήκα με ${score}. Μπορείς να με φτάσεις ή να με περάσεις; Το link ισχύει για 7 μέρες.`),
+      url: linkFor(location.href,'friend',id),
+    })
+  }
+  if (friendId) return share({id:friendId})
+  const request = invitePayload(view.settings,view.secret,lastKeys,me().attempts)
+  loadChallenge(challenges.title('friend'),request,share)
+}
+
+function challengeHeader() {
+  const {kind,id,target} = challenge
+  const context = kind === 'daily' ? challenges.shortDate(id)
+    : t('Target','Στόχος') + ' ' + target
+  return `<strong class="aqua">${challenges.title(kind)}</strong> · ${context}`
+}
+
+function applyChallenge(packet) {
+  const {kind,id,target,token,view:next} = packet
+  book.remember(packet)
+  challenge = {kind,id,target,token}
+  // Keep the player's nickname and appearance on this device.
+  next.players[0].name = freeSolo.players.get(freeSolo.host).name
+  next.players[0].avatar = face
+  receive(next)
+}
+
+function openChallenge(kind, id) {
+  if (!solo() || level || view.phase !== 'lobby') return
+  const token = book.session(kind === 'daily' ? athensDay() : id)?.token
+  loadChallenge(challenges.title(kind), {action:'start',kind,id,token}, packet => {
+    history.replaceState(null,'',linkFor(location.href,kind,id))
+    applyChallenge(packet)
+  })
+}
+
+async function submitChallenge(action) {
+  const run = challenge
+  if (!['guess','end'].includes(action.type) || run.sending || view.phase !== 'playing') return
+  run.sending = pending = true
+  updateTime()
+  try {
+    const {id,kind,token} = run
+    const packet = await challengeRequest(BACKEND, {
+      action:action.type, kind, id, token, guess:action.guess, attempt:me().attempts,
+    })
+    if (challenge !== run) return
+    resetEntry()
+    applyChallenge(packet)
+  } catch (e) {
+    if (challenge !== run) return
+    run.sending = false
+    error(e.message)
+    updateTime()
+  }
+}
+
+function backToSolo() {
+  if (!challenge) return
+  challenge = null
+  history.replaceState(null,'',location.pathname)
+  receive(freeSolo.view(freeSolo.host))
+}
+
 function newSolo() {
   clearNotes()
-  progress ??= createProgress()
   const g = new Game()
   const id = 'solo'
   try {
@@ -1671,13 +1837,14 @@ function showLevels(number) {
   if (!solo() || !['lobby','ended'].includes(view.phase)) return
   if (number && (!levels[number - 1] || number > progress.unlocked)) return
   if (local !== freeSolo) freeSolo.act(freeSolo.host, {type:'avatar', avatar:me().avatar})
+  firstAttempts = 0
   level = number ? levels[number - 1] : null
   local = freeSolo
   receive(local.view(local.host))
   globalThis.scrollTo(0, 0)
 }
 
-function playLevel(number) {
+function playLevel(number, second = false) {
   if (!solo() || !level || !['lobby','ended'].includes(view.phase) ||
       !levels[number - 1] || number > progress.unlocked) return
   const game = new Game()
@@ -1685,7 +1852,11 @@ function playLevel(number) {
   game.join(id, me().name)
   game.act(id, {type:'avatar', avatar:me().avatar})
   game.act(id, {type:'settings', settings:levelSettings(levels[number - 1])})
+  if (second && (!isBoss(level) || number !== level.number || firstAttempts || !view.winners.includes(id))) return
+  firstAttempts = second ? me().attempts : 0
   game.act(id, {type:'start'})
+  // Level symbols are distinct. A rotation keeps the generated keypad valid.
+  if (second && game.secret === view.secret) game.secret = game.secret.slice(1) + game.secret[0]
   local = game
   level = levels[number - 1]
   receive(game.view(id))
@@ -1705,6 +1876,7 @@ function soloLobby(s) {
   return `<section class="pane solo solo-setup center">
     <div class="line"><h3>${icon('user')}${soloTitle()}</h3>${playerFace(me())}</div>
     ${levelUI.banner(progress)}
+    ${challenges.tile()}
     <div class="free-play-label">${t('Free play','Ελεύθερο παιχνίδι')}</div>
     <div class="solo-pools">${options}</div>
     <p class="tiny">${s.surprise ? '🎲 ' : ''}${s.length} × ${label(s.pool,t)} · ${label(s.difficulty,t)}
@@ -1752,6 +1924,7 @@ function handoff(to = 'next') {
   globalThis.scrollTo(0, 0)
 }
 function send(action) {
+  if (challenge) return submitChallenge(action)
   if (!local) return net.send(action)
   try {
     const actor = action.type === 'guess'
@@ -1892,6 +2065,8 @@ function leave(permanent = false) {
   room = ''
   pass = null
   local = null
+  challenge = friendId = lastKeys = reward = null
+  firstAttempts = 0
   level = freeSolo = null
   localNames = ['', '']
   if (net.status !== 'closed') {
@@ -2075,7 +2250,8 @@ document.addEventListener('click', async (e) => {
     case 'face': {
       const who = id && byId(id)
       const current = who ? avatarIndex(who.name, who.avatar) : face
-      const choice = act === 'mystery' ? randomFace(faces.length, current) : Number(value)
+      const choice = act === 'mystery' ? randomFace(faces.length, current, progress.stars) : Number(value)
+      if (!avatarUnlocked(choice,progress.stars)) break
       if (!local || id === view.host) {
         face = choice
         save('avatar', String(face))
@@ -2108,6 +2284,28 @@ document.addEventListener('click', async (e) => {
       break
     case 'solo':
       newSolo()
+      break
+    case 'boss-next':
+      playLevel(level.number,true)
+      break
+    case 'use-reward':
+      if (reward && avatarUnlocked(reward,progress.stars)) {
+        face = reward
+        save('avatar',String(face))
+        send({type:'avatar',id:view.me,avatar:face})
+      }
+      break
+    case 'daily':
+      openChallenge('daily')
+      break
+    case 'invite-friend':
+      inviteFriend()
+      break
+    case 'share-challenge':
+      showChallengeShare(challenges.report(challenge,view.winners.length > 0,me().attempts,view.limit))
+      break
+    case 'solo-return':
+      backToSolo()
       break
     case 'levels':
       showLevels(progress.unlocked)
@@ -2373,7 +2571,8 @@ document.addEventListener('click', async (e) => {
       render()
       break
     case 'finish':
-      confirmAction('end', t('End game and reveal code?', 'Λήξη και αποκάλυψη κωδικού;'))
+      confirmAction('end', challenge ? t('Reveal the code? This ends your challenge permanently.',
+        'Αποκάλυψη κωδικού; Η προσπάθειά σου τελειώνει οριστικά.') : t('End game and reveal code?', 'Λήξη και αποκάλυψη κωδικού;'))
       break
     case 'end':
       dismiss()
@@ -2401,7 +2600,15 @@ setInterval(() => {
   updateTime()
 }, 200)
 $('#sky').innerHTML = city()
-if (!room || !net.resume(room)) {
+const invitation = new URL(location.href).searchParams
+if (!room && (invitation.has('challenge') || invitation.has('daily'))) {
+  clearEntry()
+  newSolo()
+  const id = invitation.get('challenge')
+  if (id === null) openChallenge('daily')
+  else if (challengeId(id)) openChallenge('friend',id)
+  else error('expired')
+} else if (!room || !net.resume(room)) {
   clearEntry()
   render()
 }

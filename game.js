@@ -405,7 +405,7 @@ export class Game {
         break
       }
       case 'avatar':
-        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 32)
+        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 36)
         p.avatar = action.avatar
         break
       case 'vote':

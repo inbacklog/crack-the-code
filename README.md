@@ -14,18 +14,28 @@ In **Solo**, open **Levels** for a series of puzzles or pick your own category u
 
 Open **Solo → Levels → Play level 1**. Clear 24 safes in four chapters, starting with two animals and finishing with six digits. Each puzzle has a guess limit, no timer and no repeated symbols. Duplicate guesses cost nothing. The first two chapters show only the keys you need. Later puzzles introduce extra keys. The star targets appear below your guesses.
 
-Every win unlocks the next level. Earn up to three stars per level and 72 overall. A replay generates a fresh puzzle and keeps your best score. Progress is a list of best guess counts in this browser's local storage. It stays separate from Free play and multiplayer. Reloading ends a puzzle in progress. Clearing site data removes saved scores. With storage blocked, progress lasts only in the current page. Both Solo modes work offline after the first complete load.
+Every win unlocks the next level. Earn up to three stars per level and 72 overall. **Boss levels 6, 12, 18 and 24** require two different codes in succession. Each has a fresh guess budget. Solving both in four and six guesses earns the stars for six guesses. Previous bests carry over. At **3, 12, 30 and 54 stars**, unlock the Keykeeper mouse, Gem penguin, Phoenix and Vault king.
+
+A replay generates a fresh puzzle and keeps your best score. Progress is a list of best guess counts in this browser's local storage. It stays separate from Free play and multiplayer. Reloading ends a level in progress. Clearing site data removes saved scores. With storage blocked, progress lasts only in the current page. Levels and Free play work offline after the first complete load.
 
 **Σόλο → Επίπεδα → Παίξε το επίπεδο 1**. Άνοιξε 24 χρηματοκιβώτια σε 4 κεφάλαια. Βρες τον κωδικό μέσα στο όριο προσπαθειών για να ξεκλειδώσεις το επόμενο επίπεδο. Κάθε νίκη μετράει, ακόμη και με ένα αστέρι. Μπορείς να ξαναπαίξεις για καλύτερο σκορ. Η πρόοδος αποθηκεύεται στον ίδιο browser.
 
+### Solo challenges online
+
+- [**Daily challenge**](https://inbacklog.github.io/crack-the-code/?daily=1) gives everyone the same four distinct symbols and ten guesses. The category rotates at midnight in Athens. Solve on consecutive days for a streak. The last seven days and your best streak appear with the puzzle. **Share result** includes a score and the daily link, which always opens the current day.
+- Win a level or Free play game, then select **Challenge a friend**. The seven-day link gives each recipient the same code and keys, including decoys. For a Boss win the challenge uses the second code. The goal is to solve in fewer guesses than the sender. Matching their count is a draw. No room or simultaneous play is required.
+- **Σόλο → Γρίφος ημέρας** δίνει σε όλους τον ίδιο γρίφο με 10 προσπάθειες. Παίξε στον ίδιο browser για να κρατήσεις το σερί σου. Ο γρίφος αλλάζει τα μεσάνυχτα ώρα Ελλάδας. Μετά από νίκη σε επίπεδο ή στο Ελεύθερο παιχνίδι πάτα **Προκάλεσε φίλο** και στείλε το link. Ισχύει για επτά μέρες και η λύση μένει κρυφή.
+
+The existing server handles `POST /challenge`. It checks guesses and keeps each run under a separate private token. Only requesting a friend invitation uploads the completed local puzzle, keys, relevant rules and guess count. The link carries only a public identifier. Runs expire with their puzzles. Existing daily runs have until midnight UTC to finish. With `ROOM_REDIS_URL` configured, these records use the shared expiring store. Memory-only deployments lose them when restarted. This browser stores recent resume tokens, outcomes and dates won. Without accounts, different browsers and cleared storage allow separate attempts. Friend scores are for casual play and are supplied by the sender's device.
+
 ### Multiplayer
 
-1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to pick one of 32 avatars or let the mystery button reveal one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to choose from 32 starting avatars and four Solo rewards or let the mystery button reveal an unlocked one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
 3. For everyone to guess, turn on **Automatic dealer** in the lobby and tap **Start game**. The host plays in every round too. Online the server keeps the secret until the reveal. Rematches keep this choice and generate a new puzzle. For a human dealer, leave the switch off and choose **Set code & start**. Tournament and Dealer Challenge require a human dealer.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
-**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 32 avatar, όπως το Λάμα Φαρμακοποιός και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 32 αρχικά avatar ή τα 4 που ξεκλειδώνεις στο Σόλο, όπως το Λάμα Φαρμακοποιός και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
 ### Joining late or coming back
 
@@ -147,7 +157,7 @@ The default remains Easy with scores visible and other players’ guesses hidden
 
 ## Offline play
 
-After an initial online load, **Solo** works offline with all six built-in categories and additional custom sets in settings. You can play again on the same device, adjust timers or attempts and track your stats. Refreshing ends the local session.
+After an initial online load, **Solo → Free play** works offline with all six built-in categories and additional custom sets in settings. You can play again on the same device, adjust timers or attempts and track your stats. Refreshing ends the local session.
 
 Open the page while online, choose **Pass & Play**, add the players and pass the device at each privacy screen. Once the game has loaded, shared play works offline. Even free-for-all uses one guess at a time on one device. The device holds the secret in memory, so play with people you trust. Refreshing ends the local session.
 
@@ -231,6 +241,8 @@ Run `node tests/reentry.mjs` to check rejoining from home and a fresh tab, nickn
 Run `node tests/transfer.mjs` to move a sealed guess to another profile in a locked room and cheer a joint winner. Run `node tests/refresh.mjs` for online tab restoration and cleanup. Run `node tests/attendance.mjs` for a real 45-second wait, confirmed skip, limits and late entry. Run `node tests/rivalry.mjs` for bilingual duels, ties and personal records.
 
 Run `node tests/levels.mjs` for bilingual offline Solo progression, retry, unlocking, storage and Free play at mobile and desktop sizes.
+
+Run `node tests/boss.mjs` to check two-stage wins, losses and the avatar rewards. Run `node tests/challenges.mjs` against the server to check two separate daily runs, reload, streaks, sharing, friend invites and result comparison.
 
 Run `node tests/coffee.mjs` to verify the bilingual sponsor link, the support button, all four QR files and destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
 

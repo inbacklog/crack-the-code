@@ -16,13 +16,13 @@ Object.defineProperty(globalThis, 'sessionStorage', { value: {
   removeItem: key => storage.delete(key),
 } });
 
-async function launch(redis = '', port = 0) {
+async function launch(redis = '', port = 0, allowedOrigins = '') {
   const allowed = 'PORT,HOST,ALLOWED_ORIGINS' + (redis ? ',ROOM_REDIS_URL' : '');
   const processHandle = spawn('deno', [
     'run', '--allow-net=127.0.0.1', '--allow-env=' + allowed, '--allow-read=.', 'server.js',
   ], {
     cwd: new URL('../', import.meta.url),
-    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ALLOWED_ORIGINS: '', ROOM_REDIS_URL: redis },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ALLOWED_ORIGINS: allowedOrigins, ROOM_REDIS_URL: redis },
     stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
   });
   const url = await new Promise((resolve, reject) => {
@@ -64,7 +64,7 @@ test('only allowlisted static assets are served', async () => {
   assert.equal(health.headers.get('x-room-store'), 'memory');
   assert.equal(await health.text(), 'ok');
   assert.match((await fetch(origin + '/transport.js')).headers.get('Content-Type'), /javascript/);
-  for (const path of ['/server.js', '/room-store.js', '/recovery.js', '/.git/config', '/tests/server.test.js', '/assets/%2e%2e/server.js']) {
+  for (const path of ['/server.js', '/room-store.js', '/recovery.js', '/challenge-server.js', '/.git/config', '/tests/server.test.js', '/assets/%2e%2e/server.js']) {
     assert.equal((await fetch(origin + path)).status, 404);
   }
 });
@@ -545,7 +545,7 @@ async function fixture(t, values) {
       if (cmd === 'DEL') return ':' + Number(values.delete(key)) + '\r\n';
       assert.equal(cmd, 'SET');
       assert.equal(px, 'PX');
-      assert.ok(+ttl > 0 && +ttl <= 300_000);
+      assert.ok(+ttl > 0 && +ttl <= (key.includes(':solo:') ? 7 * 86_400_000 : 300_000));
       if (nx === 'NX' && values.has(key)) return bulk(null);
       values.set(key, value);
       return '+OK\r\n';
@@ -580,6 +580,65 @@ async function fixture(t, values) {
   });
   return 'redis://127.0.0.1:' + db.address().port;
 }
+
+test('daily and friend HTTP sessions persist across server restarts with a strict origin policy', async t => {
+  const allowed = 'https://inbacklog.github.io';
+  const redis = await fixture(t, new Map());
+  const start = async () => {
+    const app = await launch(redis, 0, allowed);
+    t.after(() => app.server.kill());
+    return app;
+  };
+  let app = await start();
+  const post = (body, origin = allowed) => fetch(app.origin + '/challenge', {
+    method: 'POST', headers: { origin, 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const play = async body => {
+    const response = await post(body);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), allowed);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return response.json();
+  };
+  const daily = { action: 'start', kind: 'daily' };
+  const denied = await post(daily, 'https://invalid.example');
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+  assert.equal((await post('bad JSON')).status, 400);
+  assert.equal((await post('x'.repeat(4097))).status, 413);
+  const first = await play(daily);
+  assert.equal(first.view.secret, null);
+  const { id } = await play({
+    action: 'create', target: 3, secret: '5832', choices: '2358',
+    settings: { pool: 'numbers', difficulty: 'easy', length: 4, repeats: false },
+  });
+  const invite = { action: 'start', kind: 'friend', id };
+  const friend = await play(invite);
+  const attempt = { ...invite, action: 'guess', guess: '5823', attempt: 0, token: friend.token };
+  const [a, b] = await Promise.all([play(attempt), play(attempt)]);
+  assert.equal(a.view.players[0].attempts, 1);
+  assert.equal(b.view.players[0].attempts, 1);
+  assert.equal(a.view.secret, null);
+  const exited = once(app.server, 'exit');
+  app.server.kill();
+  await exited;
+  app = await start();
+  const resumed = await play({ ...daily, token: first.token });
+  if (resumed.id === first.id) {
+    assert.equal(resumed.view.choices, first.view.choices);
+    assert.equal(resumed.token, first.token);
+  }
+  const continued = await play({ ...invite, token: friend.token });
+  assert.equal(continued.view.secret, null);
+  assert.equal(continued.view.players[0].latest, 2);
+  const solved = await play({ ...attempt, guess: '5832', attempt: 1 });
+  assert.deepEqual(solved.view.winners, ['solo']);
+  assert.equal(solved.view.secret, '5832');
+  const newcomer = await play(invite);
+  assert.equal(newcomer.view.secret, null);
+  assert.equal(newcomer.view.players[0].attempts, 0);
+});
 
 test('a PIN works from a saved room after closing the original tab and restarting the server', async t => {
   const values = new Map();

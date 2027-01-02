@@ -21,9 +21,21 @@ export const avatarNames = [
   ['Pharma Llama', 'Λάμα φαρμακοποιός'],
   ['Sleepy capybara', 'Καπιμπάρα σε σιέστα'],
   ['Sushi sensei', 'Δάσκαλος σούσι'],
-  ['Karaoke cactus', 'Κάκτος καραόκε']
+  ['Karaoke cactus', 'Κάκτος καραόκε'],
+  ['Keykeeper mouse', 'Ποντίκι κλειδοκράτορας'],
+  ['Gem penguin', 'Πιγκουίνος των διαμαντιών'],
+  ['Phoenix', 'Φοίνικας'],
+  ['Vault king', 'Βασιλιάς των θησαυρών']
 ]
 export const avatarCount = avatarEmoji.length + avatarNames.length
+// Earned portraits are appended so existing player IDs and saved results stay stable.
+export const rewardStars = Object.freeze([3, 12, 30, 54])
+export const baseAvatarCount = avatarCount - rewardStars.length
+
+export function avatarUnlocked(index, stars = 0) {
+  return Number.isInteger(index) && index >= 0 && index < avatarCount &&
+    (index < baseAvatarCount || (Number.isInteger(stars) && stars >= rewardStars[index - baseAvatarCount]))
+}
 
 const ink = '#181439'
 const snow = '#fff8ee'
@@ -234,7 +246,53 @@ const portraits = [
     dot(gold, 29, 14, 4, 1.8) +
     path('#5c4db3', 'M49 34L56 38L44 54L39 51Z', 2.2) +
     dot('#e4e6ff', 53, 34, 7.6, 2.1) + path('none', 'M47 31L59 37', 2.5, '#817ccb') +
-    dot('#8bea72', 43, 45, 5, 2)]
+    dot('#8bea72', 43, 45, 5, 2)],
+
+  ['#51edce', '#149ab8',
+    pair(dot('#b5a9fb', 16, 20, 12.5, 2.4) + dot('#ff90b7', 16, 20, 8, 1.8)) +
+    path('#c9beff', 'M11 38Q14 15 32 15Q50 15 53 38C56 55 8 55 11 38Z', 2.4) +
+    path(snow, 'M12 38Q18 33 32 39Q46 33 52 38Q52 49 32 51Q12 49 12 38Z') +
+    pair(eye(23, 30, 4.5) + dot(rose, 16, 36, 2.5) + path('none', 'M14 39L6 36M14 42L7 44', 2)) +
+    path(ink, 'M27 37C27 33 37 33 37 37Q32 44 27 37Z') +
+    path(gold, 'M20 46H54V55H48V51H45V55H40V51H20Z', 2.2) +
+    dot(gold, 17, 48, 9.2, 2.2) + dot('#168aa7', 17, 48, 3.8, 1.8) +
+    path('none', 'M11 47Q12 42 17 42M27 48H39', 2, snow) +
+    path(snow, 'M28 43H36V47Q32 50 28 47ZM32 43V47', 1.7) + star(32, 9)],
+
+  ['#ff89ac', '#d2378d',
+    path('#313067', 'M11 44C8 24 16 11 29 11L24 6Q33 5 38 12Q55 17 53 44Q32 68 11 44Z', 2.5) +
+    path(snow, 'M13 40C13 20 24 13 32 25C40 13 51 20 51 40C51 58 13 58 13 40Z') +
+    pair(eye(22, 30, 4) + dot(rose, 18, 37, 2.6)) +
+    path('#ffac27', 'M25 35Q32 28 39 35Q32 43 25 35Z', 1.8) +
+    path('#55e7ff', 'M15 46L22 39H42L49 46L32 60Z', 2.4) +
+    path('#2389ed', 'M17 46H47L32 58Z') +
+    path(aqua, 'M24 46L32 40L40 46L32 58Z') +
+    path('none', 'M22 40L25 46L32 58L39 46L42 40M17 46H47', 1.6, '#284897') +
+    pair(path('#313067', 'M11 34Q4 41 13 50Q17 54 22 47Q23 44 11 34Z', 2.3)) +
+    star(27, 44, 'white') + star(52, 18, gold)],
+
+  ['#4346ac', '#372372',
+    path('#ff4c36', 'M32 58C15 53 4 41 6 24L15 30C9 19 18 10 23 8Q22 18 27 19Q28 10 38 3Q36 11 43 16L45 11Q54 18 49 30L58 24Q59 49 32 58Z', 2.3) +
+    path('#ff9824', 'M32 55Q13 48 10 33L21 38Q15 29 21 20L30 26L37 12Q38 22 44 22L43 34L54 32Q49 50 32 55Z') +
+    path('#ffdd45', 'M32 55L20 44L23 43L19 28L27 32L32 21L37 32L45 28L41 43L44 44Z') +
+    pair(path(snow, 'M12 25L28 32C28 42 15 43 12 25Z', 1.9) + eye(23, 34, 3.4) +
+      path('none', 'M12 25L28 32', 2.7)) +
+    path('#ff7022', 'M25 40L32 35L39 40Q33 42 32 49Z', 2.2) +
+    path('#fffbd4', 'M29 40L32 37L35 39Z') +
+    star(32, 26, 'white') + star(11, 16, gold) + star(53, 44, gold)],
+
+  ['#be85fe', '#6430b0',
+    pair(path('#aab6e8', 'M12 38L7 17Q18 16 25 27Z', 2.4) + path(rose, 'M14 30L11 21L21 26Z')) +
+    path('#bec9ed', 'M7 43L12 36L9 35Q12 18 32 18Q52 18 55 35L52 36L57 43Q32 69 7 43Z', 2.5) +
+    path(snow, 'M10 44Q17 48 32 37Q47 48 54 44Q32 64 10 44Z') +
+    pair(path('#343152', 'M9 42Q17 22 26 31L31 36Q20 47 9 42Z') +
+      path(snow, 'M16 31L28 35Q20 44 16 31Z') + dot(ink, 23, 35, 2.7)) +
+    path(ink, 'M27 41C27 38 37 38 37 41Q32 48 27 41Z') +
+    path(snow, 'M24 46Q34 49 42 43Q34 56 24 46Z', 1.8) +
+    path(gold, 'M17 26L13 9L25 16L32 4L39 16L51 9L47 26Q32 21 17 26Z', 2.2) +
+    path('none', 'M18 22Q32 18 46 22', 2.5, '#eb8529') +
+    path(aqua, 'M27 18L32 11L37 18L32 24Z', 1.9) +
+    pair(dot('#f32e7f', 21, 20, 2.1, 1)) + star(49, 13, snow)]
 ]
 
 const faces = portraits.map(([base, shade, art]) =>
@@ -252,5 +310,5 @@ export function avatarArt(index) {
 
 export function avatarIndex(name, choice) {
   if (Number.isInteger(choice) && choice >= 0 && choice < avatarCount) return choice
-  return Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0) % avatarCount
+  return Array.from(name).reduce((a, c) => a * 17 % 997 + c.codePointAt(0), 0) % baseAvatarCount
 }

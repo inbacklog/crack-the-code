@@ -138,6 +138,33 @@
   color: #3a2352;
   box-shadow: 0 4px #c56a1e, 0 0 0 6px #ffcf5338, 0 0 20px #ffba3870;
 }
+.vault-stop.boss:not([aria-pressed=true]):not(.cleared) .vault-disc {
+  border-color: #db91ff;
+  background: linear-gradient(#8746aa,#582986);
+  color: #fff3ff;
+  box-shadow: 0 4px #431d74,0 7px #0c0d29;
+}
+.boss-crown {
+  position: absolute;
+  top: 0;
+  color: #ffe294;
+  filter: drop-shadow(0 2px 0 #522f19);
+}
+.boss-crown svg { fill: #efa221; }
+.boss-title, .boss-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--gold);
+}
+.boss-result {
+  background: radial-gradient(ellipse at 50% 0%, #633769, transparent 62%),#1c1c47;
+  border-color: #d890de99;
+}
+.boss-keys { margin: 16px 0 12px; }
+.boss-keys svg:first-child { color: var(--aqua); }
+.boss-keys svg:nth-child(2) { color: var(--muted); }
+.boss-step { margin-top: 10px; color: var(--aqua); font-size: 15px; }
 .star-total, .vault-stars, .vault-info > div {
   display: inline-flex;
   align-items: center;

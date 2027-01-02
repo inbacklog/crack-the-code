@@ -1,5 +1,8 @@
 import { defaults } from '../game.js'
 
+export const perChapter = 6
+export const isBoss = level => !!level && level.number > 0 && level.number % perChapter === 0
+
 // Each chapter teaches one change at a time. When extra keys appear, start
 // with shorter codes again. One star is enough to open the next safe.
 // Pool, code length, keyboard, attempt limit, three-star and two-star limits.
@@ -46,6 +49,14 @@ export function levelSettings({ pool, length, difficulty, attempts, repeats }) {
 export function starsFor(level, attempts) {
   if (!level || !Number.isInteger(attempts) || attempts < 1 || attempts > level.attempts) return 0
   return attempts <= level.gold ? 3 : attempts <= level.silver ? 2 : 1
+}
+
+// Call only on a win. The first boss code alone cannot award stars. Using
+// the larger count keeps earlier bests and the one-score-per-level format.
+export function levelScore(level, attempts, firstAttempts = 0) {
+  if (!starsFor(level, attempts)) return 0
+  if (!isBoss(level)) return attempts
+  return starsFor(level, firstAttempts) ? Math.max(attempts, firstAttempts) : 0
 }
 
 // A contiguous list of best scores doubles as the unlock history. There are

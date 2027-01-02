@@ -3,8 +3,10 @@ import { Game } from './game.js';
 import { roomStore } from './room-store.js';
 import { chatText } from './transport.js';
 import { makePin, consumePin } from './recovery.js';
+import { createChallenges } from './challenge-server.js';
 
 const store = await roomStore();
+const challenge = createChallenges(store);
 const rooms = new Map();
 const queues = new Map();
 const limits = new Map();
@@ -350,8 +352,55 @@ const mime = {
   webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', svg: 'image/svg+xml',
 };
 
+async function serveChallenge(request, info, url) {
+  const origin = request.headers.get('origin');
+  const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' };
+  const fail = (status, error) => Response.json({ error }, { status, headers });
+  if (allowedOrigins.length && origin !== url.origin && !allowedOrigins.includes(origin)) {
+    return fail(403, 'forbidden');
+  }
+  headers['Access-Control-Allow-Origin'] = origin || '*';
+  if (request.method === 'OPTIONS') {
+    headers['Access-Control-Allow-Methods'] = 'POST';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type';
+    return new Response(null, { status: 204, headers });
+  }
+  if (request.method !== 'POST') return fail(405, 'invalid');
+  const ip = 'solo:' + info.remoteAddr.hostname;
+  const budget = limits.get(ip) || {};
+  limits.set(ip, budget);
+  if (throttle(budget, 120, 500)) return fail(429, 'rateLimit');
+  if (!request.body || !/^(?:text\/plain|application\/json)(?:;|$)/i.test(request.headers.get('content-type'))) {
+    return fail(415, 'invalid');
+  }
+  let message;
+  try {
+    // Bound the actual body, including requests sent without Content-Length.
+    const bytes = new Uint8Array(4096);
+    let length = 0;
+    for await (const chunk of request.body) {
+      if (length + chunk.length > bytes.length) return fail(413, 'invalid');
+      bytes.set(chunk, length);
+      length += chunk.length;
+    }
+    message = JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
+  } catch { return fail(400, 'invalid'); }
+  if (message?.action === 'create' && throttle(budget.links ??= {}, 20, 5000)) {
+    return fail(429, 'rateLimit');
+  }
+  try {
+    return Response.json(await challenge(message), { headers });
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'expired') return fail(410, code);
+    if (['invalid', 'badCode', 'badSettings', 'duplicate'].includes(code)) return fail(400, code);
+    return fail(503, 'busy');
+  }
+}
+
 async function serve(request, info) {
   const url = new URL(request.url);
+  if (url.pathname === '/challenge') return serveChallenge(request, info, url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
   if (url.pathname === '/health') {
     const backend = !store ? 'memory' : await store.healthy() ? 'redis' : 'unavailable';
