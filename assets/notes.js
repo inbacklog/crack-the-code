@@ -11,7 +11,22 @@ export function clearNotes() {
   game = undefined
 }
 
-export function openNotes(container, view, t) {
+export function snapshotNotes(view) {
+  const pad = game === view.game && seats.get(view.me)
+  if (!pad || !pad.marks.some(row => row.size)) return
+  return { active: pad.active, marks: pad.marks.map(row => [...row].join('')) }
+}
+
+export function restoreNotes(view, saved) {
+  const { length } = view.settings
+  if (!Number.isInteger(saved?.active) || saved.active < 0 || saved.active >= length ||
+      !Array.isArray(saved.marks) || saved.marks.length !== length ||
+      !saved.marks.every(row => typeof row === 'string' && [...row].every(c => view.choices.includes(c)))) return
+  game = view.game
+  seats.set(view.me, { active: saved.active, marks: saved.marks.map(row => new Set(row)) })
+}
+
+export function openNotes(container, view, t, onChange) {
   const { me, choices, settings: { length, pool } } = view
   const visual = pictures(pool)
   const name = key => visual ? pictureName(pool, key, t) : key
@@ -36,8 +51,11 @@ export function openNotes(container, view, t) {
       <button type="button" class="mini note-clear">${icon('clear', 16)}${t('Clear position', 'Σβήσε τη θέση')}</button>
     </div>
     <div class="note-keys" role="group"></div>
-    <small>${icon('lock', 16)}${t('Private to this tab until you refresh or start a new game.',
-      'Μόνο σε αυτή την καρτέλα μέχρι την ανανέωση ή την επόμενη παρτίδα.')}</small>`
+    <small>${icon('lock', 16)}${onChange
+      ? t('Private to this tab. Refreshing keeps your notes until you leave or the game ends.',
+        'Μόνο σε αυτή την καρτέλα. Οι σημειώσεις μένουν μετά την ανανέωση, μέχρι να φύγεις ή να λήξει η παρτίδα.')
+      : t('Private to this tab until you refresh or start a new game.',
+        'Μόνο σε αυτή την καρτέλα μέχρι την ανανέωση ή την επόμενη παρτίδα.')}</small>`
   const positions = panel.querySelector('.note-positions')
   const keys = panel.querySelector('.note-keys')
   const heading = panel.querySelector('strong')
@@ -95,6 +113,7 @@ export function openNotes(container, view, t) {
     keys.setAttribute('aria-label', heading.textContent)
     clear.disabled = !marks.size
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', marks.has(symbols[i])))
+    onChange?.()
   }
   update()
   container.replaceChildren(panel)

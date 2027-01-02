@@ -14,6 +14,31 @@ function plural(n, one, many) {
   return n + ' ' + (n === 1 ? one : many)
 }
 
+function solveTime(ms, t) {
+  const clock = n => String(n).padStart(2, '0')
+  return clock(Math.floor(ms / 60000)) + ':' + clock(Math.floor(ms / 1000) % 60) +
+    t('.', ',') + String(ms % 1000).padStart(3, '0')
+}
+
+export function bests(player, t) {
+  const records = []
+  if (player.fastestSolve != null) records.push({
+    key: 'speed', label: t('Fastest solve', 'Καλύτερος χρόνος'), value: solveTime(player.fastestSolve, t),
+  })
+  if (player.fewestTries != null) records.push({
+    key: 'tries', label: t('Fewest tries', 'Λιγότερες προσπάθειες'),
+    value: plural(player.fewestTries, t('try','προσπάθεια'), t('tries','προσπάθειες')),
+  })
+  return records
+}
+
+export function rivals(players) {
+  const games = ({duel}) => duel.wins + duel.draws + duel.losses
+  const gap = ({duel}) => Math.abs(duel.wins - duel.losses)
+  return players.filter(p => p.duel && !p.waiting && !p.spectator)
+    .sort((a,b) => games(b) - games(a) || gap(a) - gap(b))
+}
+
 export function nightRows(players, t) {
   const people = players.filter(p => !p.spectator && !p.waiting)
   const first = leaders(people)
@@ -27,18 +52,13 @@ export function nightRows(players, t) {
   const decimal = value => value.replace('.', t('.', ','))
   const average = p => p.solveWins > 0 ? p.solveTries / p.solveWins : null
   const fastest = p => p.fastestSolve
-  const clock = n => String(n).padStart(2, '0')
   add('leader', first.length === 1 ? t('Player of the night', 'Παίκτης της βραδιάς')
     : t('Players of the night', 'Παίκτες της βραδιάς'), first,
     p => plural(p.points, t('point','πόντος'), t('points','πόντοι')))
   add('brain', t('The detective', 'Ντετέκτιβ'), bestOf(people, average, true), p =>
     average(p) === 1 ? t('1 try per solve', '1 προσπάθεια ανά λύση')
       : decimal(average(p).toFixed(2).replace(/\.?0+$/, '')) + t(' tries per solve', ' προσπάθειες ανά λύση'))
-  add('fast', t('Lightning bolt', 'Αστραπή'), bestOf(people, fastest, true), p => {
-    const ms = p.fastestSolve
-    return clock(Math.floor(ms / 60000)) + ':' + clock(Math.floor(ms / 1000) % 60) +
-      t('.', ',') + String(ms % 1000).padStart(3, '0')
-  })
+  add('fast', t('Lightning bolt', 'Αστραπή'), bestOf(people, fastest, true), p => solveTime(p.fastestSolve, t))
   add('defense', t('Vault keeper', 'Άπιαστος dealer'), bestOf(people, p => p.dealerWins || null),
     p => plural(p.dealerWins, t('defense','άμυνα'), t('defenses','άμυνες')))
   add('lucky', t('Lucky bunny', 'Τυχερό λαγουδάκι'), bestOf(people, p => p.firstTryWins || null),
@@ -85,12 +105,20 @@ export function funAwards(view, t) {
   const add = (title, people) => {
     if (people.length) rows.push({ title, people })
   }
-  if (view.dealerWin) add(t('🔐 Human padlock', '🔐 Ανθρώπινο λουκέτο'), winners)
+  const winner = winners[0]
+  if (view.dealerWin && winner?.dealerWins >= 2) add(t('🧱 The Great Wall', '🧱 Το Σινικό Τείχος'), winners)
+  else if (view.dealerWin) add(t('🔐 Human padlock', '🔐 Ανθρώπινο λουκέτο'), winners)
+  else if (winners.length > 2) add(t('🛸 One shared brain', '🛸 Ένας εγκέφαλος για όλους'), winners)
   else if (winners.length > 1) add(t('🧲 Same wavelength', '🧲 Ίδια μυαλά'), winners)
-  else if (winners[0]?.attempts === 1) add(t('🐰 Lucky bunny', '🐰 Τυχερό λαγουδάκι'), winners)
-  else if (winners[0]?.attempts >= 6) add(t('🐢 Slow and steady', '🐢 Χελώνα με πείσμα'), winners)
+  else if (winner?.streak >= 3) add(t('🌋 Too hot to stop', '🌋 Φωτιά στα πλήκτρα'), winners)
+  else if (winner?.attempts === 1) add(t('🐰 Lucky bunny', '🐰 Τυχερό λαγουδάκι'), winners)
+  else if (view.limit > 1 && winner?.attempts === view.limit) add(t('🛟 Last life legend', '🛟 Σώθηκε στο τσακ'), winners)
+  else if (winner?.attempts === 2) add(t('🦙 Two-try llama', '🦙 Λάμα με τη δεύτερη'), winners)
+  else if (winner?.attempts === 3) add(t('🍀 Third time’s the charm', '🍀 Τρίτη και τυχερή'), winners)
+  else if (winner?.attempts >= 6) add(t('🐢 Slow and steady', '🐢 Χελώνα με πείσμα'), winners)
   else add(t('🔎 Super sleuth', '🔎 Δαιμόνιος ντετέκτιβ'), winners)
-  if (near.length) add(t('🤏 One tiny step away', '🤏 Για ένα τσακ'), near)
+  if (near.length > 1) add(t('🤝 The almost club', '🤝 Λέσχη του «παραλίγο»'), near)
+  else if (near.length) add(t('🤏 One tiny step away', '🤏 Για ένα τσακ'), near)
   else add(t('🏃 Marathon runner', '🏃 Μαραθωνοδρόμος'), bestOf(guesses, p => p.attempts >= 5 ? p.attempts : null))
   return rows
 }

@@ -81,6 +81,19 @@ export class Connection {
     if (seat) return { code: seat.code, name: seat.name };
   }
 
+  recover(code, name, pin) {
+    this.begin({ op: 'recover', code: code.trim().toUpperCase(), name, pin });
+  }
+
+  requestPin(revoke = false) {
+    if (!this.view || this.status !== 'connected' || this.socket?.readyState !== WebSocket.OPEN) {
+      this.onError('network');
+      return false;
+    }
+    this.socket.send(JSON.stringify({ op: revoke ? 'revokePin' : 'issuePin' }));
+    return true;
+  }
+
   rejoin(code, name) {
     const seat = savedSeats(this.url).find(s => s.code === code && canonical(s.name) === canonical(name));
     if (!seat) return false;
@@ -183,6 +196,12 @@ export class Connection {
           this.pending.delete(packet.seq);
           if (packet.error) this.onError(packet.error);
           break;
+        case 'pin':
+          this.onPin?.(packet);
+          break;
+        case 'cheer':
+          this.onCheer?.(packet);
+          break;
         case 'nudge':
           this.onNudge?.(packet);
           break;
@@ -279,7 +298,7 @@ export class Connection {
     globalThis.document?.removeEventListener('visibilitychange', this.wake);
     globalThis.removeEventListener?.('online', this.wake);
     if (this.hello?.token && !keep && (!error ||
-        ['roomMissing', 'roomExpired', 'sessionExpired', 'kicked', 'replaced'].includes(error))) {
+        ['roomMissing', 'roomExpired', 'sessionExpired', 'kicked', 'replaced', 'transferred'].includes(error))) {
       if (session(this.url, this.code) === this.hello.token) session(this.url, this.code, null);
       if (error !== 'replaced') savedSeats(this.url, list => list.filter(s => s.token !== this.hello.token));
     }

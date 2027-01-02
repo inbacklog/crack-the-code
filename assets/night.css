@@ -180,6 +180,66 @@
   font-size: 16px;
 }
 .my-result .slots { margin-block: 9px 0; }
+.record-flash {
+  margin: 8px auto 0;
+  color: var(--gold);
+  font-weight: 900;
+}
+.mini.personal-stats {
+  min-height: 40px;
+  height: auto;
+  padding-block: 6px;
+  margin-top: 12px;
+  border-color: #9ee8e460;
+  color: var(--aqua);
+}
+.record-seat { width: 100%; }
+.record-panel { overflow-wrap: anywhere; }
+.record-panel h3 { margin: 17px 0 12px; }
+.night-bests {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(114px,100%),1fr));
+  gap: 8px;
+}
+.night-bests div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 12px 6px;
+  text-align: center;
+  border-radius: 14px;
+  background: #101337a8;
+}
+.night-bests b { color: var(--gold); font-size: clamp(14px,4vw,17px); }
+.duels {
+  width: 100%;
+  font-size: 14px;
+  text-align: center;
+  border-collapse: collapse;
+}
+.duels th, .duels td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.duels thead { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.duels th:first-child { width: 46%; text-align: left; }
+.top-rival {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #ffcf5340;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #42325a80, #251c47);
+}
+.top-rival small { color: #ffdf91; }
+.top-rival div { display: flex; align-items: center; gap: 8px; margin-block: 4px; }
+.top-rival strong { white-space: nowrap; color: var(--aqua); font-size: 21px; }
+.top-rival bdi { min-width: 0; overflow-wrap: anywhere; }
+.night-card .top-rival { margin: 0 14px 14px; text-align: left; }
+@media (max-width: 380px) {
+  .duels th, .duels td { padding-inline: 2px; }
+  .duels th:first-child { width: 38%; }
+  .duels thead { font-size: 11px; }
+}
+.duels tbody td:nth-child(2) { color: var(--aqua); font-weight: 1000; }
+.duels tbody td:last-child { color: #ffbecf; }
 .reveal .my-result .slot { color: var(--text); border-color: #537988; }
 .share-choices,
 .compare-seats {

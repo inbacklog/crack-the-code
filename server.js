@@ -2,6 +2,7 @@
 import { Game } from './game.js';
 import { roomStore } from './room-store.js';
 import { chatText } from './transport.js';
+import { makePin, consumePin } from './recovery.js';
 
 const store = await roomStore();
 const rooms = new Map();
@@ -60,8 +61,8 @@ async function commit(room) {
       activeAt, emptySince: room.emptySince,
       game: { ...game, players: [...game.players] },
       seats: ids.map(id => {
-        const { token, seq, error } = seats.get(id);
-        return { id, token, seq, error };
+        const { token, seq, error, recovery } = seats.get(id);
+        return { id, token, seq, error, recovery };
       }),
     } : null;
     const now = Date.now();
@@ -150,7 +151,8 @@ function attach(socket) {
   async function hello(message) {
     const creating = message.op === 'create';
     const resuming = message.op === 'resume';
-    if (!creating && !resuming && message.op !== 'join') return reject(socket, 'badRequest');
+    const recovering = message.op === 'recover';
+    if (!creating && !resuming && !recovering && message.op !== 'join') return reject(socket, 'badRequest');
     if (!rooms.has(code) && rooms.size >= MAX_ROOMS) return reject(socket, 'busy');
     room = creating
       ? { code, game: new Game({ countdownMs: 3000 }), seats: new Map() }
@@ -165,7 +167,23 @@ function attach(socket) {
       broadcast(room);
     }
     if (socket.readyState !== WebSocket.OPEN) return;
-    if (resuming) {
+    let replaced;
+    if (recovering) {
+      const name = typeof message.name === 'string' ? message.name.normalize().trim().replace(/\s+/gu, ' ').toUpperCase() : '';
+      const player = [...room.game.players.values()].find(p => !p.spectator && p.name.toUpperCase() === name);
+      const candidate = player && room.seats.get(player.id);
+      if (!candidate?.recovery || !/^\d{8}$/.test(typeof message.pin === 'string' ? message.pin : '') ||
+          candidate.recovery.expires <= Date.now()) return reject(socket, 'invalidPin');
+      if (!await consumePin(candidate, message.pin)) {
+        await commit(room);
+        return reject(socket, 'invalidPin');
+      }
+      seat = candidate;
+      replaced = seat.socket;
+      // Rotate the long-lived credential so an old tab can't undo the move.
+      seat.token = crypto.randomUUID();
+      if (!player.online) room.game.reconnect(seat.id);
+    } else if (resuming) {
       // Public player IDs are deliberately distinct from private reconnect tokens.
       seat = [...room.seats.values()].find(s => s.token === message.token);
       if (!seat) return reject(socket, 'sessionExpired');
@@ -182,7 +200,11 @@ function attach(socket) {
     seat.socket = socket;
     clearTimeout(handshake);
     room.activeAt = Date.now();
-    await commit(room);
+    try { await commit(room); } catch (error) {
+      retry(replaced);
+      throw error;
+    }
+    if (replaced) reject(replaced, 'transferred');
     send(socket, { op: 'welcome', code: room.code, token: seat.token, seq: seat.seq, error: seat.error, chat: true });
     broadcast(room);
   }
@@ -191,6 +213,18 @@ function attach(socket) {
     if (seat?.socket !== socket || rooms.get(code) !== room || !room.seats.has(seat.id)) return;
     if (message.op === 'ping') return send(socket, { op: 'pong' });
     if (message.op === 'chat') return chat(room, seat, message.text, receivedAt);
+    if (message.op === 'issuePin' || message.op === 'revokePin') {
+      const p = room.game.players.get(seat.id);
+      if (!p?.online || p.spectator) return send(socket, { op: 'pin', error: 'forbidden' });
+      const issuing = message.op === 'issuePin';
+      if (issuing && throttle(seat.pinBudget ??= {}, 2, 15_000)) {
+        return send(socket, { op: 'pin', error: 'rateLimit' });
+      }
+      const pin = issuing ? await makePin(seat) : null;
+      if (!issuing) delete seat.recovery;
+      await commit(room);
+      return send(socket, { op: 'pin', pin });
+    }
     if (message.op === 'leave') {
       room.game.leave(seat.id);
       room.seats.delete(seat.id);
@@ -231,6 +265,11 @@ function attach(socket) {
     await commit(room);
     send(socket, { op: 'ack', seq, error: seat.error });
     if (game.version !== before) broadcast(room);
+    if (event?.cheer) {
+      const notice = { op: 'cheer', game: game.game, from: seat.id, to: event.cheer, emoji: event.emoji };
+      send(room.seats.get(event.cheer)?.socket, notice);
+      send(socket, notice);
+    }
     // The threshold is committed with the votes, but the alert is ephemeral.
     // Only the intended current socket receives it, never a replay on resume.
     if (event?.nudge) {

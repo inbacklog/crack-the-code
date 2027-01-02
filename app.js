@@ -1,8 +1,8 @@
-import { alphabet, Game, generate, normalize, reactions, valid } from './game.js'
+import { alphabet, cheers, Game, generate, normalize, reactions, valid } from './game.js'
 import { avatarArt, avatarEmoji, avatarIndex, avatarNames } from './assets/avatars.js'
-import { openNotes, clearNotes } from './assets/notes.js'
+import { openNotes, clearNotes, snapshotNotes, restoreNotes } from './assets/notes.js'
 import { scoreCard, resultsText, resultsImage, nightImage } from './assets/results.js'
-import { leaders, nightRows, funAwards, announcement } from './assets/night.js'
+import { leaders, nightRows, funAwards, announcement, bests, rivals } from './assets/night.js'
 import { clearChampions, readChampions, rememberChampions } from './assets/champions.js'
 import { randomName, randomFace, revealFace, emojiParty } from './assets/fun.js'
 import { playEffect } from './assets/vault-sound.js'
@@ -10,7 +10,7 @@ import { createSupport } from './assets/coffee.js'
 import { openGuide } from './assets/guide.js'
 import { openInstall } from './assets/install.js'
 import { createChat } from './assets/chat.js'
-import { Draft } from './assets/draft.js'
+import { Draft, saveEntry, restoreEntry, clearEntry } from './assets/draft.js'
 import { pictures, picture, pictureName } from './assets/pictures.js'
 import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
@@ -57,6 +57,8 @@ const playersTitle = () => t('Players', 'Παίκτες')
 const nameTitle = () => t('Nickname', 'Ψευδώνυμο')
 const inviteParam = new URL(location.href).searchParams.get('room')?.toUpperCase()
 let room = /^[A-Z2-9]{6}$/.test(inviteParam) ? inviteParam : ''
+let pinMode = false
+const pinTitle = () => t('Recovery PIN', 'PIN επιστροφής')
 let screen = room ? 'join' : 'home', nick = '', localNames = ['', '']
 let view, local, pass, pending, draft, blind = false
 const drafts = new Map()
@@ -84,10 +86,23 @@ const avatar = (name, choice) => {
 const chat = createChat({ net, t, esc, modal, avatar, icon })
 const support = createSupport($('#supportCard'), t)
 
+let lastQuip = -1
+function llamaQuip() {
+  const lines = [
+    t('Need a prescription for that guess?', 'Θα χρειαστείς και συνταγή για να παίξεις;'),
+    t('The pharmacy closes in a minute!', 'Το φαρμακείο κλείνει σε λίγο!'),
+    t('Can I get you something for all that thinking?', 'Να σου φέρω κάτι για τη σκέψη;'),
+    t('Our patience needs a refill!', 'Η υπομονή μας χρειάζεται ανανέωση!'),
+    t('Take one guess with a glass of water.', 'Μία προσπάθεια με ένα ποτήρι νερό, παρακαλώ!'),
+    t('Three friends are waiting at the counter!', 'Τρεις φίλοι σε περιμένουν στο ταμείο!'),
+  ]
+  lastQuip = (lastQuip + 1 + Math.floor(Math.random() * (lines.length - Number(lastQuip !== -1)))) % lines.length
+  return lines[lastQuip]
+}
 net.onNudge = packet => {
   if (nudges === 'off' || document.hidden || local || !view || !me().canGuess ||
       view.game !== packet.game || view.round !== packet.round || view.step !== packet.step) return
-  toast(t('👋 Three friends are waiting for you!', '👋 Τρεις φίλοι σε περιμένουν!'))
+  toast('👋 ' + llamaQuip(), true)
   if (nudges === 'vibrate') {
     try { navigator.vibrate?.(90) } catch { /* The visual notice still works. */ }
   }
@@ -112,19 +127,22 @@ function feedback(effect = '') {
     o.stop(now + .65)
   } catch { /* Sound is optional on devices with restricted playback. */ }
 }
-function toast(message) {
+function toast(message, llama = false) {
   const box = $('#toast')
   clearTimeout(toastTimer)
   ;(dialog.open ? dialog : document.body).append(box)
-  box.textContent = message
-  box.className = 'visible'
+  if (llama) box.innerHTML = avatar('', 28) + '<span>' + esc(message) + '</span>'
+  else box.textContent = message
+  box.className = llama ? 'visible llama-toast' : 'visible'
   toastTimer = setTimeout(() => box.className = '', 3200)
 }
 function error(code) {
   pending = false
   const messages = {
     invalidName: t('Choose a nickname with 1–20 characters.', 'Διάλεξε ψευδώνυμο με 1–20 χαρακτήρες.'),
-    nameTaken: t('Name taken. To get your seat back, use the browser you joined with.', 'Το όνομα χρησιμοποιείται. Για επιστροφή στη θέση σου, μπες από τον αρχικό browser.'),
+    nameTaken: t('Name taken. Use your original browser or recovery PIN.', 'Το όνομα χρησιμοποιείται. Μπες από τον αρχικό browser ή με το PIN επιστροφής.'),
+    invalidPin: t('Check the nickname and PIN. The PIN may have expired.', 'Έλεγξε το ψευδώνυμο και το PIN. Το PIN μπορεί να έχει λήξει.'),
+    transferred: t('Your seat moved to another device.', 'Η θέση σου μεταφέρθηκε σε άλλη συσκευή.'),
     roomFull: t('This room is full.', 'Το δωμάτιο είναι γεμάτο.'),
     locked: t('The host locked this room.', 'Το δωμάτιο είναι κλειδωμένο.'),
     tournamentOffline: t('Everyone must be online to start a tournament game.', 'Για να ξεκινήσει η παρτίδα του τουρνουά πρέπει να είναι όλοι συνδεδεμένοι.'),
@@ -190,6 +208,7 @@ function modal(heading, html) {
 }
 function dismiss() {
   support.close()
+  $('#pin-secret')?.remove()
   dialog.querySelector('.private-result')?.remove()
   if (resultURL) URL.revokeObjectURL(resultURL)
   resultURL = null
@@ -373,14 +392,25 @@ function home() {
     ${localNames.length < 32 ? btn('add', icon('plus') + t('Add player', 'Προσθήκη παίκτη'), 'plain') : ''}
     ${primary('local', t('Continue', 'Συνέχεια'), 'play')}`
   } else if (join) {
-    body = `${back}<h2>${t('Join room', 'Είσοδος σε δωμάτιο')}</h2>${rejoin}${name}
+    body = `${back}<h2>${pinMode ? pinTitle() : t('Join room', 'Είσοδος σε δωμάτιο')}</h2>${pinMode
+      ? `<label class="nick" for="nick">${nameTitle()}</label>
+         <input id="nick" class="recover-name" autocomplete="off" maxlength="20" value="${esc(nick)}">`
+      : rejoin + name}
     <label class="nick" for="code">${codeTitle()}</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" placeholder="ABC123" value="${
       esc(room)
     }">
-    <label class="row check"><input id="spectate" type="checkbox">${
+    ${pinMode ? `<label class="nick pin-label" for="recover-pin">${t('8-digit PIN', '8ψήφιο PIN')}</label>
+      <input id="recover-pin" type="password" maxlength="12" inputmode="numeric" autocomplete="one-time-code"
+        placeholder="•••• ••••" aria-describedby="pin-help">
+      <p class="tiny" id="pin-help">${t('Use the PIN from Preferences on the other device. That device will disconnect.',
+        'Βάλε το PIN από τις Προτιμήσεις της άλλης συσκευής. Η συσκευή εκείνη θα αποσυνδεθεί.')}</p>
+      ${primary('recover', t('Recover my seat', 'Επιστροφή στη θέση μου'), 'phone')}`
+      : `<label class="row check"><input id="spectate" type="checkbox">${
       t('Watch as spectator', 'Είσοδος ως θεατής')
     }</label>
-    ${primary('connect', t('Join room', 'Είσοδος'), 'enter')}`
+    ${primary('connect', t('Join room', 'Είσοδος'), 'enter')}`}
+    ${btn('use-pin', icon(pinMode ? 'back' : 'lock', 16) + (pinMode
+      ? t('Join normally', 'Απλή είσοδος') : t('I have a recovery PIN', 'Έχω PIN επιστροφής')), 'plain use-pin')}`
   } else {body = `${rejoin}${name}<div class="choices">
     ${mainButton('create', 'create', t('Create room', 'Νέο δωμάτιο'), 'gold')}
     ${mainButton('join', 'enter', t('Join room', 'Μπες σε δωμάτιο'), 'purple')}
@@ -726,8 +756,12 @@ function syncKeys() {
     key.disabled = !view.settings.repeats && draft.cells.includes(key.dataset.value)
   }
 }
+function keepEntry() {
+  if (!local && !secretSetup) saveEntry(view, draft, snapshotNotes(view))
+}
 function updateInput() {
   if (!$('#editor')) return
+  keepEntry()
   $('#toast').className = ''
   const active = $('#input').contains(document.activeElement) && document.activeElement.dataset
   $('#input').innerHTML = slots(draft.cells, view.settings.length, true)
@@ -766,6 +800,8 @@ function updateTime() {
     node.textContent = time(left + 999)
     node.classList.toggle('urgent', left < 10000)
   }
+  const skip = $('#skip-move')
+  if (skip) skip.hidden = !view.skip || net.status !== 'connected' || now < view.skip.at
   const submit = $('#submit')
   if (submit) {
     const wait = secretSetup ? 0 : Math.ceil((me().nextGuess - now) / 1000)
@@ -803,6 +839,15 @@ function waitingRoom() {
       t('Keep this tab open. No need to join again.', 'Κράτησε ανοιχτή την καρτέλα. Δεν χρειάζεται να ξαναμπείς.')}</small>
   </section>`
 }
+function entryLabel(p) {
+  if (!(p.entryRound > 1)) return ''
+  return `<small class="entry-round">${t('From round', 'Από γύρο')} ${p.entryRound}</small>`
+}
+function skipLabel(p) {
+  if (!p.skipped) return ''
+  const label = p.skipped === 1 ? t('skipped move', 'παράλειψη σειράς') : t('skipped moves', 'παραλείψεις σειράς')
+  return `<small class="skip-count">${p.skipped} ${label}</small>`
+}
 function board() {
   const all = view.players.filter(p => !p.waiting && !p.arrivedAfterGame).sort((a, b) => (a.rank ?? 100) - (b.rank ?? 100))
   const queue = view.players.filter(p => p.waiting || p.arrivedAfterGame)
@@ -834,10 +879,11 @@ function board() {
           : view.tournament && !view.tournament.cancelled
           ? `${view.tournament.scores[p.id] ?? 0} ${t('tournament pts', 'πτ. τουρνουά')}`
           : `${p.wins}/${view.settings.target} ${t('wins', 'νίκες')}`
-      }</small></div></div>
+      }</small>${entryLabel(p)}</div></div>
       <span>${p.attempts ?? '–'}</span><span>${ratio(p.latest)}</span><span>${
         ratio(p.best)
       }</span><b>${p.points}</b>
+      ${skipLabel(p)}
       </div>`
     ).join('')
   }
@@ -1078,6 +1124,7 @@ function nightCard() {
       ).join('')}</div>
       <span>${lead.value} · ${t('Room total', 'Σύνολο δωματίου')}</span>
     </div>
+    ${!local && (view.champions.length || view.tournament?.finished) ? closestRival(rivals(view.players)[0]) : ''}
     <div class="night-roll">${rows.map(row =>
       `<div data-record="${row.key}"><span aria-hidden="true">${symbols[row.key]}</span>
         <div><b>${row.title}</b><small>${row.value}</small></div>
@@ -1095,6 +1142,62 @@ function statsLink() {
     : ''
 }
 
+const recordsTitle = () => solo() ? t('Personal bests', 'Ατομικά ρεκόρ')
+  : t('Records & rivals', 'Ρεκόρ και μονομαχίες')
+
+function closestRival(opponent) {
+  if (!opponent) return ''
+  const { wins, draws, losses } = opponent.duel
+  if (wins + draws + losses < 2) return ''
+  const gap = Math.abs(wins - losses)
+  const comment = !gap ? t('All tied!', 'Απόλυτη ισοπαλία!')
+    : gap === 1 ? t('Just one win apart!', 'Μία νίκη διαφορά!')
+    : t(`${gap} wins apart`, `${gap} νίκες διαφορά`)
+  return `<div class="top-rival">
+    <small>${t('Your biggest rival', 'Ο μεγάλος σου αντίπαλος')}</small>
+    <div>${t('You','Εσύ')} <strong>${wins}–${losses}</strong>
+      ${avatar(opponent.name, opponent.avatar)} <bdi>${esc(opponent.name)}</bdi></div>
+    <small>${comment}${draws ? ' · ' + draws + ' ' + (draws === 1 ? t('draw', 'ισοπαλία') : t('draws', 'ισοπαλίες')) : ''}</small>
+  </div>`
+}
+
+function showRecords() {
+  const shared = local && !solo()
+  const seats = view.players.filter(p => !p.spectator && !p.waiting && p.games)
+  const chosen = shared ? seats.find(p => p.id === view.me) || seats[0] : me()
+  if (!chosen) return
+  const selector = shared ? `<select class="record-seat" aria-label="${t('Player','Παίκτης')}">${seats.map(p =>
+    `<option value="${esc(p.id)}" ${p.id === chosen.id ? 'selected' : ''}>${esc(p.name)}</option>`
+  ).join('')}</select>` : ''
+  modal(recordsTitle(), selector + '<div class="record-panel"></div>')
+  const update = id => {
+    const snapshot = shared ? local.view(id) : view
+    const player = snapshot.players.find(p => p.id === id)
+    const opponents = rivals(snapshot.players)
+    const records = bests(player, t)
+    $('.record-panel').innerHTML = `<h3>${avatar(player.name,player.avatar)}<bdi>${esc(player.name)}</bdi></h3>
+      ${records.length ? `<div class="night-bests">${records.map(r =>
+        `<div><small>${r.label}</small><b>${r.value}</b></div>`).join('')}</div>` :
+        `<p class="tiny">${t('Crack a code to set your first record.', 'Βρες έναν κωδικό για το πρώτο σου ρεκόρ.')}</p>`}
+      ${closestRival(opponents[0])}
+      ${solo() ? '' : `<h3>${t('Head-to-head', 'Μονομαχίες')}</h3>
+        ${opponents.length ? `<table class="duels">
+          <thead><tr><th>${t('Rival', 'Αντίπαλος')}</th><th>${t('Wins','Νίκες')}</th>
+          <th>${t('Draws','Ισοπ.')}</th><th>${t('Losses','Ήττες')}</th></tr></thead>
+          <tbody>${opponents.map(p =>
+            `<tr><th scope="row"><bdi>${esc(p.name)}</bdi></th><td>${p.duel.wins}</td>
+              <td>${p.duel.draws}</td><td>${p.duel.losses}</td></tr>`).join('')}</tbody>
+        </table>` : ''}
+        <p class="tiny">${t(
+          'Each game you both played counts once. Finish ahead to win the duel. Equal ranks count as a draw.',
+          'Κάθε παρτίδα που παίξατε και οι δύο μετράει μία φορά. Αν τερματίσεις πιο ψηλά, κερδίζεις τη μονομαχία. Ίδια θέση σημαίνει ισοπαλία.',
+        )}</p>`}
+    `
+  }
+  update(chosen.id)
+  if (shared) $('.record-seat').onchange = e => update(e.target.value)
+}
+
 function statsTable() {
   const people = view.players.filter(p => !p.waiting && !p.spectator && (p.games || p.points)).sort((a, b) => b.points - a.points ||
     (a.fastestSolve ?? Infinity) - (b.fastestSolve ?? Infinity))
@@ -1104,12 +1207,13 @@ function statsTable() {
     <th>${t('Player', 'Παίκτης')}</th><th>${t('Games', 'Παρτίδες')}</th><th>${t('Wins', 'Νίκες')}</th>
     <th>${t('Avg tries', 'Μ.Ο.')}</th><th>${t('Fastest', 'Ρεκόρ')}</th></tr></thead>
     <tbody>${people.map(p => `<tr class="${p.id === view.me ? 'own' : ''}">
-      <th scope="row">${esc(p.name)}</th><td>${p.games}</td><td>${p.points}</td>
+      <th scope="row">${esc(p.name)}${entryLabel(p)}</th><td>${p.games}</td><td>${p.points}</td>
       <td>${avg(p.averageGuesses)}</td><td>${best(p.fastestSolve)}</td></tr>`).join('')}</tbody></table>
     <p class="tiny">${t(
       'Games and wins include Dealer Challenges. Average tries and fastest solve only count games as a guesser.',
       'Στις παρτίδες και στις νίκες μετράνε και οι προκλήσεις dealer. Ο Μ.Ο. και το ρεκόρ αφορούν μόνο τις παρτίδες στις οποίες μαντεύεις.',
-    )}</p>${honors(people)}`
+    )}</p>${honors(people)}
+    ${(local && !solo() ? people.length : me().games) ? btn('records', icon('medal',17) + recordsTitle(), 'mini personal-stats') : ''}`
 }
 
 function podium() {
@@ -1126,6 +1230,26 @@ function podium() {
 }
 
 let nextReaction = 0
+let cheerFor = ''
+net.onCheer = ({ from, to, game, emoji }) => {
+  if (local || view?.phase !== 'ended' || view.game !== game || !cheers.includes(emoji)) return
+  if (view.me === from && byId(to)) toast(t('Sent to ', 'Στάλθηκε σε ') + byId(to).name + ' ' + emoji)
+  else if (view.me === to && byId(from)) showReaction({ id: from, emoji, personal: true })
+}
+function winnerCheers() {
+  if (local) return ''
+  const winners = view.winners.map(byId).filter(p => p?.online && p.id !== view.me)
+  if (!winners.length) return reactionStrip()
+  if (!winners.some(p => p.id === cheerFor)) cheerFor = winners[0].id
+  const labels = [t('Crown', 'Στέμμα'), t('Laugh', 'Γέλιο'), t('Mind blown', 'Έκπληξη'), t('Applause', 'Χειροκρότημα')]
+  const target = winners.length === 1 ? `<bdi>${esc(winners[0].name)}</bdi>`
+    : `<select id="cheer-for" aria-label="${t('Choose a winner', 'Διάλεξε νικητή')}">${winners.map(p =>
+      `<option value="${esc(p.id)}" ${p.id === cheerFor ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`
+  return `<div class="cheers"><div>${t('Send to', 'Στείλε σε')} ${target}</div>
+    <div class="emotes" role="group" aria-label="${t('Congratulate a winner', 'Συγχαρητήρια σε νικητή')}">${cheers.map(
+      (emoji, i) => btn('cheer', emoji, '', `data-value="${emoji}" ${title(labels[i])}`)).join('')}</div></div>`
+}
+
 function reactionStrip() {
   if (local) return ''
   const names = lang === 'el' ? ['Μπράβο', 'Φωτιά', 'Γιορτή', 'Γέλιο', 'Έκπληξη', 'Καλή παρτίδα']
@@ -1135,7 +1259,7 @@ function reactionStrip() {
   }</div>`
 }
 
-function showReaction({ id, emoji, party }) {
+function showReaction({ id, emoji, party, personal }) {
   const player = byId(id)
   if (!player) return
   if (party?.length === 3) {
@@ -1153,7 +1277,9 @@ function showReaction({ id, emoji, party }) {
   if (tray.children.length >= 3) tray.firstElementChild.remove()
   const bubble = document.createElement('div')
   bubble.className = 'burst'
-  bubble.innerHTML = `<span>${esc(emoji)}</span><b>${esc(player.name)}</b>`
+  if (personal) bubble.classList.add('personal')
+  bubble.innerHTML = `<span>${esc(emoji)}</span><b>${esc(player.name)}</b>` +
+    (personal ? `<small>${t('to you', 'για σένα')}</small>` : '')
   tray.append(bubble)
   setTimeout(() => bubble.remove(), 2400)
 }
@@ -1215,6 +1341,13 @@ function roundProgress() {
       'Πάτα το καμπανάκι για σκούντημα. Χρειάζονται τρεις παίκτες.')}</small>` : ''}
   </div>`
 }
+function skipMove() {
+  if (local || !view.skip || !owner()) return ''
+  const name = esc(byId(view.skip.id)?.name)
+  return `<div id="skip-move" hidden>
+    ${btn('skip', icon('clock', 16) + t('Skip move', 'Παράλειψη σειράς') + ` · <bdi>${name}</bdi>`, 'mini')}
+    <small>${t('45 seconds have passed. They stay in the room.', 'Πέρασαν 45 δευτερόλεπτα. Ο παίκτης παραμένει στο δωμάτιο.')}</small></div>`
+}
 function playing() {
   const p = me(), s = view.settings
   if (view.countingDown) return countdown()
@@ -1241,7 +1374,7 @@ function playing() {
   } else if (p.canGuess) {
     body = `${view.turn === view.me && !local ? `<div class="turn-cue">${icon('bell',18)}${turnTitle()}</div>` : ''}
     <div class="line"><h2>${local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
-    <small>${t('Try', 'Προσπάθεια')} ${p.attempts + 1}${view.limit ? ' / ' + view.limit : ''}</small></div>${
+    <small>${t('Try', 'Προσπάθεια')} ${p.attempts + 1 + (view.limit ? p.skipped || 0 : 0)}${view.limit ? ' / ' + view.limit : ''}</small></div>${
       editor(false)
     }`
   } else {body = `<h2>${
@@ -1262,6 +1395,7 @@ function playing() {
       }</strong></div>`
       : ''
   }${p.canGuess ? roundProgress() : ''}${body}${!p.canGuess ? roundProgress() : ''}
+    ${skipMove()}
     ${p.id !== view.dealer && !p.spectator && view.phase === 'playing' && !pass?.done
       ? btn('notes', icon('notes', 17) + notesTitle(), 'mini personal-notes') : ''}
     ${reactionStrip()}</section>
@@ -1279,8 +1413,13 @@ function personalResult(player) {
   const label = last.winning ? t('You got it!', 'Το βρήκες!')
     : rounds ? t('Your guess · Round ', 'Η προσπάθειά σου · Γύρος ') + view.round
     : t('Your last guess', 'Η τελευταία σου προσπάθεια')
+  const improved = bests(player, t).filter(r => player.improved?.includes(r.key))
+  const record = improved.length > 1 ? t('New personal bests', 'Νέα ατομικά ρεκόρ')
+    : t('New personal best', 'Νέο ατομικό ρεκόρ')
   return `<div class="my-result"><span>${label} <strong>${ratio(last.score)}</strong></span>
-    ${last.winning ? '' : slots(last.guess, view.settings.length)}</div>`
+    ${last.winning ? '' : slots(last.guess, view.settings.length)}
+    ${improved.length ? `<div class="record-flash">🏅 ${record} · ${improved.map(r => r.value).join(' · ')}</div>` : ''}
+    </div>`
 }
 
 function compareSeats() {
@@ -1343,7 +1482,7 @@ function ended() {
     ${btn('results', icon('share', 17) + shareTitle(), 'mini share-results')}
     ${final ? '' : nightButton()}
     ${view.settings.achievements ? btn('collection',icon('medal',17)+collectionTitle(),'mini share-results') : ''}
-    ${reactionStrip()}</section>
+    ${winnerCheers()}</section>
     ${historyPane()}</div><div class="stack">${final ? nightCard() : ''}${board()}
     <section class="pane night-stats"><h3>${icon('clock')}${statsTitle()}</h3>${statsTable()}${shareTableButton()}</section>
     </div></div>`
@@ -1397,6 +1536,11 @@ function receive(next) {
   const editorChanged = view &&
     (view.dealer !== next.dealer || JSON.stringify(view.settings) !== JSON.stringify(next.settings))
   const self = (v) => v.players.find((p) => p.id === v.me)
+  const skipped = !first && view.game === next.game && self(next).skipped > (self(view).skipped || 0)
+  const confirmation = dialog.querySelector('[data-act="confirm-skip"]')
+  if (dialog.open && confirmation && confirmation.dataset.value !== `${next.skip?.id}:${next.skip?.at}`) dismiss()
+  const nextAttempt = !local && !first && (view.round !== next.round || view.step !== next.step ||
+    self(view).attempts !== self(next).attempts)
   // Keep the keyboard in place when someone else plays during a tap.
   const scoreUpdate = !local && !phaseChange && !editorChanged &&
     next.phase === 'playing' && next.host === view.host && next.round === view.round &&
@@ -1411,15 +1555,22 @@ function receive(next) {
       showing = next.phase === 'ended' && !solo() ? 'all' : 'mine'
       globalThis.scrollTo(0, 0)
     }
-  } else if (pending && self(view).attempts !== self(next).attempts) resetEntry()
+  }
+  if (nextAttempt) resetEntry()
   // Local seats share one screen, never a draft. Locks last only for this game.
-  if (first || editorChanged || view.game !== next.game ||
-      (phaseChange && !['paused','playing'].includes(next.phase))) drafts.clear()
+  const newGame = first || editorChanged || view.game !== next.game ||
+    (phaseChange && !['paused','playing'].includes(next.phase))
+  if (newGame) {
+    drafts.clear()
+    clearNotes()
+  }
   view = next
   if (!next.waiting && !next.arrivedAfterGame && phaseChange && next.phase === 'ended' && !solo()) rememberChampions(next)
   topIds = new Set(solo() ? [] : leaders(view.players).map(p => p.id))
   if (!drafts.has(next.me)) drafts.set(next.me, new Draft(next.settings.length, next.settings.repeats))
   draft = drafts.get(next.me)
+  if (!local && first) restoreNotes(next, restoreEntry(next, draft))
+  if (newGame || nextAttempt || phaseChange || promoted) keepEntry()
   if (!local && phaseChange && next.phase === 'lobby' && next.rematch && next.dealer === next.me) secretSetup = true
   if (next.settings.achievements) collectBadges()
   updateTurn()
@@ -1442,6 +1593,7 @@ function receive(next) {
   }
   if (!local && first) {
     history.replaceState(null, '', inviteLink())
+    pinMode = false
     nick = me().name
     if (me().avatar == null) net.send({ type: 'avatar', avatar: face })
   }
@@ -1450,15 +1602,18 @@ function receive(next) {
     globalThis.scrollTo(0, 0)
     toast(t('You’re in! 👋', 'Μπήκες στο παιχνίδι! 👋'))
   }
+  if (skipped) toast(t('The host skipped your move after 45 seconds.', 'Ο οικοδεσπότης παρέλειψε τη σειρά σου μετά από 45 δευτερόλεπτα.'))
   if (!next.waiting && !next.arrivedAfterGame && !first && phaseChange && next.phase === 'ended' && view.winners.length) celebrate()
 }
 function status(s) {
   chat.status(s)
+  if (s === 'reconnecting' && dialog.open && $('#pin-output')) dismiss()
   if (s === 'closed') {
     $('#bursts')?.remove()
     $('.emoji-party')?.remove()
     $('.mystery-reveal')?.remove()
     clearNotes()
+    clearEntry()
     view = null
     secretSetup = false
     resetEntry()
@@ -1575,6 +1730,32 @@ function send(action) {
   }
 }
 
+function pinPanel() {
+  if (!view || local || me().spectator) return
+  modal(pinTitle(), `<section class="pin-panel">
+    <div><bdi>${esc(me().name)}</bdi> · <strong>${esc(net.code)}</strong></div>
+    <p>${t('Before changing devices, make a PIN. On the other device, choose Join room → I have a recovery PIN. Enter this nickname, room code and PIN.',
+      'Πριν αλλάξεις συσκευή, βγάλε PIN. Στη νέα συσκευή επίλεξε «Μπες σε δωμάτιο» → «Έχω PIN επιστροφής». Βάλε αυτό το ψευδώνυμο, τον κωδικό δωματίου και το PIN.')}</p>
+    <p class="tiny">${t('Keep it private. One use, up to 6 hours while the room is active. A new PIN cancels the last one.',
+      'Κράτησέ το μυστικό. Ισχύει για μία χρήση, έως 6 ώρες όσο υπάρχει το δωμάτιο. Κάθε νέο PIN ακυρώνει το προηγούμενο.')}</p>
+    <div id="pin-output" role="status"></div>
+    ${primary('issue-pin', t('Create PIN', 'Δημιουργία PIN'), 'lock')}
+    ${btn('revoke-pin', t('Cancel existing PIN', 'Ακύρωση υπάρχοντος PIN'), 'plain')}
+  </section>`)
+}
+net.onPin = ({ pin, error: code }) => {
+  const output = $('#pin-output')
+  if (!dialog.open || !output) return
+  for (const action of dialog.querySelectorAll('.pin-panel button')) action.disabled = false
+  if (code) return error(code)
+  if (pin) {
+    output.innerHTML = '<strong id="pin-secret"></strong>'
+    $('#pin-secret').textContent = pin.slice(0, 4) + ' ' + pin.slice(4)
+    dialog.querySelector('[data-act=issue-pin]').textContent = t('Replace PIN', 'Αντικατάσταση PIN')
+  } else output.textContent = t('PIN cancelled', 'Το PIN ακυρώθηκε')
+  output.scrollIntoView({ block: 'nearest' })
+}
+
 function preferences() {
   const toggle = (action, text, enabled) =>
     btn(
@@ -1585,6 +1766,7 @@ function preferences() {
   modal(
     t('Preferences', 'Προτιμήσεις'),
     `
+    ${view && !local && !me().spectator ? btn('pin-panel', icon('lock', 19) + pinTitle(), 'big navy') : ''}
     ${toggle('sound', t('Sound effects', 'Ηχητικά εφέ'), sound)}
     ${'vibrate' in navigator ? toggle('buzz', t('Game vibration', 'Δόνηση παιχνιδιού'), buzz) : ''}
     ${btn('nudges', t('Group nudges', 'Σκουντήματα') + ' <b class="aqua">' +
@@ -1612,6 +1794,14 @@ function enter(action) {
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(room)) {
     $('#code').focus()
     return error('roomMissing')
+  }
+  if (pinMode) {
+    const pin = $('#recover-pin').value.replace(/\s/g, '')
+    if (!/^\d{8}$/.test(pin)) {
+      $('#recover-pin').focus()
+      return error('invalidPin')
+    }
+    return net.recover(room, nick, pin)
   }
   net.join(room, nick, $('#spectate').checked)
 }
@@ -1659,6 +1849,7 @@ function leave(permanent = false) {
   else status('closed')
 }
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'cheer-for') cheerFor = e.target.value
   if (e.target.id === 'nick') nick = e.target.value
   if (e.target.id === 'code') room = e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (e.target.dataset.person != null) localNames[e.target.dataset.person] = e.target.value
@@ -1684,7 +1875,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target.closest?.('a')) return
-  if (e.key === 'Enter' && ['nick', 'code'].includes(e.target.id)) {
+  if (e.key === 'Enter' && ['nick', 'code', 'recover-pin'].includes(e.target.id)) {
     return enter(screen === 'join' ? 'connect' : 'create')
   }
   if (!$('#editor')) return
@@ -1751,10 +1942,34 @@ document.addEventListener('click', async (e) => {
       preferences()
       dialog.querySelector('[data-act=nudges]').focus({ preventScroll: true })
       break
+    case 'skip': {
+      if (local || !view?.skip || !owner() || button.closest('[hidden]')) break
+      const name = `<bdi>${esc(byId(view.skip.id)?.name)}</bdi>`
+      const cost = view.limit ? t(' This uses one attempt.', ' Θα χαθεί μία προσπάθεια.') : ''
+      confirmAction('confirm-skip', t(`Skip the move for ${name}?`, `Να παραλειφθεί η σειρά για ${name};`) + cost,
+        `${view.skip.id}:${view.skip.at}`)
+      break
+    }
+    case 'confirm-skip':
+      dismiss()
+      if (!local && view?.skip && value === `${view.skip.id}:${view.skip.at}`) {
+        net.send({ type: 'skip', id: view.skip.id, game: view.game, round: view.round, step: view.step })
+      }
+      break
     case 'nudge':
       if (!local && view?.nudgeTargets?.includes(id) && net.send({ type: 'nudge', id })) {
         button.disabled = true
         toast(t('Nudge sent. Three players trigger the alert.', 'Το σκούντημα στάλθηκε. Στα τρία εμφανίζεται ειδοποίηση.'))
+      }
+      break
+    case 'pin-panel':
+      pinPanel()
+      break
+    case 'issue-pin':
+    case 'revoke-pin':
+      if (net.requestPin(act === 'revoke-pin')) {
+        for (const action of dialog.querySelectorAll('.pin-panel button')) action.disabled = true
+        $('#pin-output').textContent = '…'
       }
       break
     case 'preferences':
@@ -1820,6 +2035,12 @@ document.addEventListener('click', async (e) => {
         choice < artStart ? t('Surprise!', 'Έκπληξη!') : t(...faces[choice]))
       break
     }
+    case 'use-pin':
+      pinMode = !pinMode
+      render()
+      $(pinMode && nick.trim() && room ? '#recover-pin' : '#nick').focus()
+      break
+    case 'recover':
     case 'create':
     case 'connect':
       enter(act)
@@ -1846,6 +2067,7 @@ document.addEventListener('click', async (e) => {
       render()
       break
     case 'back':
+      pinMode = false
       screen = 'home'
       history.replaceState(null, '', location.pathname)
       render()
@@ -1909,7 +2131,7 @@ document.addEventListener('click', async (e) => {
       break
     case 'notes':
       modal(notesTitle(), '<div id="notes"></div>')
-      openNotes($('#notes'), view, t)
+      openNotes($('#notes'), view, t, local ? undefined : keepEntry)
       break
     case 'results':
       await previewResults()
@@ -1943,6 +2165,14 @@ document.addEventListener('click', async (e) => {
       break
     case 'stats':
       modal(statsTitle(), statsTable() + nightButton() + shareTableButton())
+      break
+    case 'records':
+      showRecords()
+      break
+    case 'cheer':
+      if (Date.now() >= nextReaction && !local && net.send({ type: 'cheer', game: view.game, id: cheerFor, emoji: value })) {
+        nextReaction = Date.now() + 2100
+      }
       break
     case 'react':
       if (Date.now() >= nextReaction && send({ type: 'react', emoji: value })) {
@@ -2099,5 +2329,8 @@ setInterval(() => {
   updateTime()
 }, 200)
 $('#sky').innerHTML = city()
-if (!room || !net.resume(room)) render()
+if (!room || !net.resume(room)) {
+  clearEntry()
+  render()
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})

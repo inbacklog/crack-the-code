@@ -105,6 +105,7 @@ try {
   assert.equal(await find('.pad .animal-art').count(),2)
   await soloKeys.nth(1).tap()
   await soloKeys.nth(0).tap()
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('crack.entry')), null, 'Solo edits stay in memory')
   await tap('guess')
   if (await find('#editor').count()) {
     assert.equal(await find('#history .animal-art').count(),2)
@@ -211,6 +212,7 @@ try {
   await keys('ΩΑΨ')
   assert.equal(await find('.pad button:disabled').count(), 3)
   await find('[data-act="pin"][data-value="0"]').tap()
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('crack.entry')), null, 'Shared notes and locks stay in memory')
   await tap('guess')
   assert.equal(await compact('.play h2'), '1/3')
   await tap('pass')

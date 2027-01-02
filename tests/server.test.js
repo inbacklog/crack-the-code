@@ -64,7 +64,7 @@ test('only allowlisted static assets are served', async () => {
   assert.equal(health.headers.get('x-room-store'), 'memory');
   assert.equal(await health.text(), 'ok');
   assert.match((await fetch(origin + '/transport.js')).headers.get('Content-Type'), /javascript/);
-  for (const path of ['/server.js', '/room-store.js', '/.git/config', '/tests/server.test.js', '/assets/%2e%2e/server.js']) {
+  for (const path of ['/server.js', '/room-store.js', '/recovery.js', '/.git/config', '/tests/server.test.js', '/assets/%2e%2e/server.js']) {
     assert.equal((await fetch(origin + path)).status, 404);
   }
 });
@@ -206,6 +206,90 @@ async function table(t, settings, secret = '5832', url = origin) {
 function row(viewer, who) {
   return viewer.view.players.find(p => p.id === who.view.me);
 }
+
+test('one-use PIN transfers the original seat privately across devices even in a locked room', async t => {
+  const { dealer, a, b } = await table(t, { visibility: 'private' });
+  const id = a.view.me, old = a.hello.token, room = a.code;
+  const pins = [], leaks = [];
+  a.onPin = packet => pins.push(packet.pin);
+  for (const c of [dealer, b]) c.onPin = () => leaks.push(c.view.me);
+  a.send({type:'guess', guess:'5838'});
+  dealer.send({type:'lock', locked:true});
+  await until(() => row(a, a).submitted && a.view.locked);
+  assert.ok(a.requestPin());
+  await until(() => pins.length === 1);
+  const pin = pins[0];
+  assert.ok(/^\d{8}$/.test(pin));
+  assert.ok(!JSON.stringify(dealer.view).includes('"recovery"'));
+  const moved = player(t);
+  moved.recover(room, 'Alex', pin === '00000000' ? '11111111' : '00000000');
+  await until(() => moved.errors.includes('invalidPin'));
+  assert.equal(a.status, 'connected');
+  moved.recover(room, ' alex ', pin);
+  await until(() => moved.view && a.errors.includes('transferred'));
+  assert.equal(moved.view.me, id);
+  assert.notEqual(moved.hello.token, old);
+  assert.equal(moved.view.secret, null);
+  assert.deepEqual(row(moved, moved).history.map(h => [h.guess, h.score]), [['5838',null]]);
+  assert.deepEqual(leaks, []);
+  const retry = player(t);
+  retry.recover(room, 'Alex', pin);
+  await until(() => retry.errors.includes('invalidPin'));
+  retry.begin({op:'resume', code:room, token:old});
+  await until(() => retry.errors.includes('sessionExpired'));
+  assert.equal(moved.status, 'connected');
+  b.send({type:'guess', guess:'5832'});
+  await until(() => moved.view.phase === 'ended');
+  assert.equal(row(moved, moved).latest, 3);
+});
+
+test('PINs can be revoked. Spectators cannot create them', async t => {
+  const host = player(t), watcher = player(t), returning = player(t);
+  host.create('Ήρα');
+  await until(() => host.view);
+  watcher.join(host.code, 'Watcher', true);
+  await until(() => watcher.view);
+  const answers = [];
+  watcher.onPin = host.onPin = packet => answers.push(packet.error || packet.pin);
+  watcher.requestPin();
+  await until(() => answers.length === 1);
+  assert.equal(answers[0], 'forbidden');
+  host.requestPin();
+  await until(() => answers.length === 2);
+  host.requestPin(true);
+  await until(() => answers.length === 3);
+  assert.equal(answers[2], null);
+  returning.recover(host.code, 'Ήρα', answers[1]);
+  await until(() => returning.errors.includes('invalidPin'));
+  assert.equal(host.status, 'connected');
+});
+
+test('winner cheers are delivered only to the selected winner and the sender', async t => {
+  const { dealer, a, b } = await table(t, {});
+  const cheers = [];
+  for (const c of [dealer, a, b]) c.onCheer = event => cheers.push([c.view.me,event]);
+  const msg = {type:'cheer', id:a.view.me, game:1, emoji:'👑'};
+  dealer.send(msg);
+  await until(() => dealer.errors.includes('forbidden'));
+  for (const c of [a, b]) c.send({type:'guess',guess:'5832'});
+  await until(() => dealer.view.phase === 'ended');
+  a.send(msg);
+  b.send({...msg, id:dealer.view.me});
+  await until(() => a.errors.includes('forbidden') && b.errors.includes('forbidden'));
+  dealer.send({...msg, emoji:'x'});
+  await until(() => dealer.errors.includes('invalid'));
+  assert.deepEqual(cheers, []);
+  dealer.send(msg);
+  await until(() => cheers.length === 2);
+  assert.deepEqual(new Set(cheers.map(([id]) => id)), new Set([a.view.me, dealer.view.me]));
+  for (const [,event] of cheers) {
+    assert.deepEqual(event,{op:'cheer', from:dealer.view.me, to:a.view.me, game:1, emoji:'👑'});
+  }
+  assert.equal(a.view.reaction, null);
+  dealer.send(msg);
+  await until(() => dealer.errors.includes('cooldown'));
+  assert.equal(cheers.length, 2);
+});
 
 test('only unique secret symbols reach guessers, invalid guesses cannot spend attempts', async t => {
   const { dealer, a, b } = await table(t, { mode: 'free', attempts: 1 }, '5115');
@@ -478,6 +562,37 @@ async function fixture(t, values) {
   });
   return 'redis://127.0.0.1:' + db.address().port;
 }
+
+test('a PIN works from a saved room after closing the original tab and restarting the server', async t => {
+  const values = new Map();
+  const redis = process.env.TEST_ROOM_REDIS_URL || await fixture(t, values);
+  const before = await launch(redis);
+  t.after(() => before.server.kill());
+  const playerA = player(t, before.origin);
+  playerA.create('Ariadne');
+  await until(() => playerA.view);
+  const id = playerA.view.me, code = playerA.code;
+  let secret;
+  playerA.onPin = response => { secret = response.pin; };
+  playerA.requestPin();
+  await until(() => secret);
+  const issued = [...values.values()][0];
+  if (issued) assert.ok(!issued.includes(JSON.stringify(secret)));
+  playerA.stepAway();
+  if (issued) await until(() => [...values.values()][0] !== issued);
+  const after = await launch(redis);
+  t.after(() => after.server.kill());
+  const playerB = player(t, after.origin);
+  playerB.recover(code, 'Ariadne', secret);
+  await until(() => playerB.view);
+  assert.equal(playerB.view.me, id);
+  assert.equal(playerB.view.host, id);
+  assert.equal(playerB.view.players.length, 1);
+  assert.equal(playerB.view.players[0].online, true);
+  const duplicate = player(t, after.origin);
+  duplicate.recover(code, 'Ariadne', secret);
+  await until(() => duplicate.errors.includes('invalidPin'));
+});
 
 test('a process restart retains private seats, a sealed round and the latest deployment’s state', async t => {
   const values = new Map();

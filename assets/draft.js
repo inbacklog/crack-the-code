@@ -91,3 +91,57 @@ export class Draft {
     }
   }
 }
+
+// Only an online competitor can use the tab's single scratchpad. Never store
+// the room view, secret, keyboard, invitation or private seat credential.
+const storageKey = 'crack.entry'
+function player(view) {
+  if (!view.choices || view.me === view.dealer || view.waiting ||
+      !['playing', 'paused'].includes(view.phase)) return
+  return view.players.find(p => p.id === view.me && !p.spectator && !p.waiting)
+}
+
+export function clearEntry() {
+  try { sessionStorage.removeItem(storageKey) } catch { /* Storage is optional. */ }
+}
+
+export function saveEntry(view, draft, notes) {
+  const seat = player(view)
+  if (!seat || (!draft.code && !notes)) return clearEntry()
+  const { me, game, round, step } = view
+  const { locked, order, selected, erased } = draft
+  const cells = draft.cells.map((c, i) => seat.submitted && !locked.has(i) ? '' : c)
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify({
+      me, game, round, step, attempts: seat.attempts, cells, locked: [...locked], order, selected, erased, notes,
+    }))
+  } catch { clearEntry() }
+}
+
+export function restoreEntry(view, draft) {
+  const seat = player(view)
+  if (!seat) return
+  let saved
+  try { saved = JSON.parse(sessionStorage.getItem(storageKey)) } catch { return }
+  if (!saved || saved.me !== view.me || saved.game !== view.game) return
+  const { cells, locked, order, selected, erased } = saved
+  const { length, repeats } = view.settings
+  const index = i => Number.isInteger(i) && i >= 0 && i < length
+  if (!Array.isArray(cells) || cells.length !== length ||
+      !cells.every(c => c === '' || (typeof c === 'string' && c.length === 1 && view.choices.includes(c))) ||
+      (!repeats && new Set(cells.filter(Boolean)).size !== cells.filter(Boolean).length) ||
+      !Array.isArray(locked) || !locked.every(i => index(i) && cells[i])) return
+  draft.cells = cells
+  draft.locked = new Set(locked)
+  // The server may have accepted the guess or advanced a timer during reload.
+  // Locks and notes span the game. Unlocked edits belong to one attempt only.
+  if (seat.submitted || saved.attempts !== seat.attempts ||
+      saved.round !== view.round || saved.step !== view.step) {
+    draft.clear()
+  } else {
+    if (Array.isArray(order)) draft.order = order.filter(i => index(i) && cells[i])
+    if (index(selected)) draft.selected = selected
+    if (index(erased)) draft.erased = erased
+  }
+  return saved.notes
+}

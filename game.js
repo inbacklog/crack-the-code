@@ -10,10 +10,12 @@ export const defaults = Object.freeze({
 })
 
 export const reactions = Object.freeze(['👏', '🔥', '🎉', '😄', '🤯', '🤝'])
+export const cheers = Object.freeze(['👑', '😂', '🤯', '👏'])
 const reactionCooldown = 2000
 const reactionLifetime = 2500
 const partyCooldown = 8000
 const nudgeThreshold = 3
+const skipDelay = 45_000
 const extraKeys = { easy: 0, medium: 2, hard: 5 }
 const numbers = '0123456789'
 const english = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -116,6 +118,8 @@ function configure(previous, patch) {
 
 function resetPlayer(p) {
   p.history = []
+  p.entryRound = null
+  p.skipped = 0
   p.best = null
   p.pending = null
   p.nextGuess = 0
@@ -151,6 +155,7 @@ export class Game {
     this.choices = ''
     this.turn = null
     this.turnOrder = -1
+    this.skip = undefined
     this.round = 1
     this.step = 0
     this.received = 0
@@ -174,7 +179,25 @@ export class Game {
   get members() { return this.participants.filter(p => !p.waiting) }
   get competitors() { return this.members.filter(p => p.id !== this.dealer) }
   get available() { return this.competitors.filter(p => p.online && !this.exhausted(p)) }
-  exhausted(p) { return this.limit > 0 && p.history.length >= this.limit }
+  exhausted(p) { return this.limit > 0 && p.history.length + (p.skipped || 0) >= this.limit }
+
+  // Only time for which this one player can actually make a move counts.
+  // A fresh turn resets the clock even if it belongs to the same player.
+  trackWait(now) {
+    const mode = this.settings.mode
+    const waiting = mode === 'round' ? this.available.filter(p => !p.pending) : []
+    const target = mode === 'turn' ? this.players.get(this.turn) : waiting.length === 1 ? waiting[0] : null
+    if (!target) this.skip = null
+    else if (target.id !== this.skip?.id) {
+      this.skip = { id: target.id, at: Math.max(now, this.startedAt, target.nextGuess || 0) + skipDelay }
+    }
+  }
+
+  skipFor(id) {
+    if (this.phase !== 'playing' || this.countingDown || id !== this.host || !this.players.get(id)?.online ||
+        !this.skip || this.skip.id === id) return null
+    return { ...this.skip }
+  }
 
   get queueUntil() {
     if (this.inTournament) return 'tournament'
@@ -189,6 +212,7 @@ export class Game {
       p.waiting = false
       p.arrivedAfterGame = this.phase === 'ended'
       p.played = p.online && this.phase === 'playing' && !this.countingDown
+      if (p.played) p.entryRound = this.round
     }
   }
 
@@ -316,7 +340,7 @@ export class Game {
   act(id, action) {
     this.tick()
     const p = this.players.get(id)
-    check(p?.online && (!p.spectator || ['avatar', 'react'].includes(action?.type)), 'forbidden')
+    check(p?.online && (!p.spectator || ['avatar', 'react', 'cheer'].includes(action?.type)), 'forbidden')
     check(!p.waiting || action?.type === 'avatar', 'forbidden')
     check(action && typeof action === 'object')
     const admin = id === this.host || id === this.dealer
@@ -324,6 +348,20 @@ export class Game {
     const now = Date.now()
     let event
     switch (action.type) {
+      case 'skip': {
+        check(id === this.host && id !== action.id, 'forbidden')
+        check(this.phase === 'playing' && !this.countingDown, 'notPlaying')
+        check(action.game === this.game && action.round === this.round && action.step === this.step, 'notTurn')
+        const skip = this.skipFor(id)
+        check(skip && skip.id === action.id && now >= skip.at, 'forbidden')
+        const target = this.players.get(skip.id)
+        // Spending a move is not a guess: no invented score, draft or history item.
+        target.skipped = (target.skipped || 0) + 1
+        if (this.settings.mode === 'round') this.newRound(now)
+        else if (this.competitors.every(m => this.exhausted(m))) this.finish(now, true)
+        else this.advance(now)
+        break
+      }
       case 'nudge': {
         check(this.phase === 'playing' && !this.countingDown, 'notPlaying')
         check(action.game === this.game && action.round === this.round && action.step === this.step, 'notTurn')
@@ -335,6 +373,16 @@ export class Game {
         votes.push(id)
         if (votes.length === nudgeThreshold) event = { nudge: target.id }
         break
+      }
+      case 'cheer': {
+        check(this.phase === 'ended' && action.game === this.game && !p.arrivedAfterGame, 'forbidden')
+        check(action.id !== id && this.winners.includes(action.id) && this.players.get(action.id)?.online, 'forbidden')
+        check(cheers.includes(action.emoji))
+        check(p.lastReactionAt === null || now - p.lastReactionAt >= reactionCooldown, 'cooldown')
+        p.lastReactionAt = now
+        p.partyReaction = null
+        // A personal cheer is not a public reaction or part of Emoji Party.
+        return { cheer: action.id, emoji: action.emoji }
       }
       case 'react': {
         check(reactions.includes(action.emoji))
@@ -560,6 +608,41 @@ export class Game {
     }
   }
 
+  // Both the podium and head-to-head use the same places. Receipt order
+  // only sorts people visually within a tie and never breaks a shared win.
+  compare(a, b) {
+    const wonA = this.winners.includes(a.id), wonB = this.winners.includes(b.id)
+    if (wonA || wonB) return Number(wonB) - Number(wonA)
+    return (b.best ?? -1) - (a.best ?? -1) ||
+      a.history.length + (a.skipped || 0) - b.history.length - (b.skipped || 0)
+  }
+
+  recordDuels() {
+    // Keep counters by seat order, never by nickname, and discard departed
+    // seats. A former opponent can deal the next game without losing a record.
+    const seats = this.members
+    const played = p => p.id !== this.dealer && p.played && p.history.length
+    for (const p of seats) {
+      const duels = {}
+      for (const other of seats) {
+        if (p === other) continue
+        const previous = p.duels?.[other.order]
+        if (previous) duels[other.order] = previous
+        if (!played(p) || !played(other)) continue
+        // A late arrival hasn't competed against a player whose last
+        // attempt was already over when the new seat was admitted.
+        const start = Math.max(p.entryRound || 1, other.entryRound || 1)
+        if (p.history.at(-1).round < start || other.history.at(-1).round < start) continue
+        const counts = duels[other.order] ??= { wins: 0, draws: 0, losses: 0 }
+        const place = this.compare(p, other)
+        if (place < 0) counts.wins++
+        else if (place > 0) counts.losses++
+        else counts.draws++
+      }
+      p.duels = duels
+    }
+  }
+
   finish(now, limitReached = false) {
     this.reveal()
     // Ending manually or removing a player never earns a defensive win.
@@ -580,16 +663,21 @@ export class Game {
     // Commit the session aggregates only once the game has ended. A pending
     // round winner's solve time stops at submission, before any reveal delay.
     const replay = this.tournament?.replay
+    if (limitReached && !replay && !this.tournament?.cancelled) this.recordDuels()
     if (!replay && this.settings.dealerChallenge && this.dealer && contested) {
       const dealer = this.players.get(this.dealer)
       dealer.defenses = (dealer.defenses || 0) + 1
     }
     for (const p of this.competitors) {
+      p.improved = []
       if (!p.played || replay) continue
       p.games++
       p.totalGuesses += p.history.length
       const last = p.history.at(-1)
       if (last?.winning) {
+        if (p.fastestSolve != null && last.elapsed < p.fastestSolve) p.improved.push('speed')
+        if (p.fewestTries != null && p.history.length < p.fewestTries) p.improved.push('tries')
+        p.fewestTries = Math.min(p.fewestTries ?? Infinity, p.history.length)
         p.fastestSolve = Math.min(p.fastestSolve ?? Infinity, last.elapsed)
         // Older room snapshots lack these counters. Only solved games count
         // towards the average number of guesses needed to crack a code.
@@ -632,6 +720,7 @@ export class Game {
     this.choices = ''
     this.gameEnd = this.roundEnd = 0
     this.turn = null
+    this.skip = null
     // A winning guess can close the round and the game together. Welcome
     // the queue to chat and the rematch vote immediately, after all scoring.
     if (this.host && !this.inTournament) this.admitQueue()
@@ -639,6 +728,8 @@ export class Game {
 
   startClock(now) {
     for (const p of this.players.values()) p.nudgedBy = []
+    this.skip = null
+    this.trackWait(now)
     // A turn may be reassigned before GO if a device disconnects.
     this.roundEnd = this.settings.roundTime ? Math.max(this.startedAt, now) + this.settings.roundTime * 1000 : 0
   }
@@ -666,6 +757,7 @@ export class Game {
       this.startClock(now)
     } else {
       this.roundEnd = 0
+      this.skip = null
     }
   }
 
@@ -673,18 +765,24 @@ export class Game {
   sync(now) {
     if (this.phase !== 'playing') return
     if (!this.countingDown) {
-      for (const p of this.competitors) if (p.online) p.played = true
+      for (const p of this.competitors) {
+        if (!p.online || p.played) continue
+        p.played = true
+        p.entryRound = this.round
+      }
     }
     if (this.competitors.every(m => this.exhausted(m))) return this.finish(now)
     if (this.settings.mode === 'round' && this.competitors.some(p => p.pending) &&
         this.available.every(p => p.pending)) this.newRound(now)
     if (this.settings.mode === 'turn' && !this.available.some(p => p.id === this.turn)) this.advance(now)
+    if (this.phase === 'playing') this.trackWait(now)
   }
 
   shiftTimers(delta) {
     this.startedAt += delta
     if (this.gameEnd) this.gameEnd += delta
     if (this.roundEnd) this.roundEnd += delta
+    if (this.skip) this.skip.at += delta
     for (const p of this.players.values()) if (p.nextGuess) p.nextGuess += delta
   }
 
@@ -714,6 +812,8 @@ export class Game {
       this.version++
     }
     if (this.phase === 'playing') {
+      // Older live snapshots predate the optional skip clock.
+      if (this.skip === undefined) this.trackWait(now)
       if (this.countingDown && now >= this.startedAt) {
         this.countingDown = false
         this.sync(now)
@@ -742,13 +842,8 @@ export class Game {
     const showAllHistory = id === this.dealer || this.settings.visibility === 'public' ||
       (ended && this.settings.revealHistory)
     const hidden = !!waiting || arrivedAfterGame || (!full && this.settings.visibility === 'private')
-    const compare = (a, b) => {
-      const wonA = this.winners.includes(a.id), wonB = this.winners.includes(b.id)
-      if (wonA || wonB) return Number(wonB) - Number(wonA)
-      return (b.best ?? -1) - (a.best ?? -1) || a.history.length - b.history.length
-    }
     const sorted = this.competitors.filter(p => !ended || p.played).sort((a, b) =>
-      compare(a, b) || (a.history.at(-1)?.order || 0) - (b.history.at(-1)?.order || 0))
+      this.compare(a, b) || (a.history.at(-1)?.order || 0) - (b.history.at(-1)?.order || 0))
     const ranks = new Map(), podium = []
     if (this.dealerWin && this.dealer) {
       ranks.set(this.dealer, 1)
@@ -756,7 +851,7 @@ export class Game {
     }
     let place = 0
     sorted.forEach((p, index) => {
-      if (!index || compare(p, sorted[index - 1])) place = index + 1 + Number(!!this.dealerWin)
+      if (!index || this.compare(p, sorted[index - 1])) place = index + 1 + Number(!!this.dealerWin)
       ranks.set(p.id, place)
       if (ended && place <= 3 && p.history.length) podium.push(p.id)
     })
@@ -786,11 +881,17 @@ export class Game {
         history.push({ guess, score: full ? score : null, round, at, winning: full && winning })
       }
       const rank = ranks.get(p.id)
+      // Only include the viewer's record against this opponent, never the
+      // full matrix or any individual guesses from other games.
+      const duel = this.players.get(id).duels?.[p.order]
       return {
         id: p.id, name: p.name, avatar: p.avatar, online: p.online, spectator: p.spectator,
         waiting: !!p.waiting, arrivedAfterGame: !!p.arrivedAfterGame, ready: p.ready,
         points: p.points, wins: p.wins, rank: hidden || !rank ? null : rank,
         firstTryWins: p.firstTryWins ?? 0, dealerWins: p.dealerWins ?? 0,
+        ...(duel ? { duel: { ...duel } } : {}),
+        ...(own && p.fewestTries != null ? { fewestTries: p.fewestTries } : {}),
+        ...(own && ended && p.id !== this.dealer && p.improved?.length ? { improved: [...p.improved] } : {}),
         solveWins: p.solveWins ?? 0, solveTries: p.solveTries ?? 0,
         streak: this.settings.streaks ? p.streak || 0 : 0,
         bestStreak: this.settings.streaks ? p.bestStreak || 0 : 0,
@@ -798,6 +899,7 @@ export class Game {
         games: p.games + (p.defenses || 0),
         averageGuesses: p.games ? p.totalGuesses / p.games : null, fastestSolve: p.fastestSolve,
         attempts: visible ? p.history.length + Number(!!p.pending) : null,
+        skipped: visible ? p.skipped || 0 : null, entryRound: p.entryRound ?? null,
         best: visible ? p.best : null,
         latest: visible ? p.history.at(-1)?.score ?? null : null,
         eliminated: visible && this.exhausted(p) && !this.winners.includes(p.id),
@@ -817,7 +919,7 @@ export class Game {
       settings: { ...this.settings }, countingDown: this.countingDown,
       choices: waiting || this.countingDown ? '' : this.choices, locked: this.locked, now,
       reaction: this.reaction && now - this.reaction.at < reactionLifetime ? structuredClone(this.reaction) : null,
-      podium, roundProgress, ...this.nudgeOptions(id),
+      podium, roundProgress, skip: this.skipFor(id), ...this.nudgeOptions(id),
       startedAt: this.startedAt + extra,
       elapsed: this.phase === 'lobby' ? 0 : Math.max(0, (this.phase === 'playing' ? now : this.stoppedAt) - this.startedAt),
       gameEnd: this.gameEnd ? this.gameEnd + extra : 0, roundEnd: this.roundEnd ? this.roundEnd + extra : 0,
