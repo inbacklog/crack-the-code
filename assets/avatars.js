@@ -25,16 +25,29 @@ export const avatarNames = [
   ['Keykeeper mouse', 'Ποντίκι κλειδοκράτορας'],
   ['Gem penguin', 'Πιγκουίνος των διαμαντιών'],
   ['Phoenix', 'Φοίνικας'],
-  ['Vault king', 'Βασιλιάς των θησαυρών']
+  ['Vault king', 'Βασιλιάς των θησαυρών'],
+  ['Fire Fox', 'Πύρινη αλεπού'],
+  ['Golden Llama', 'Χρυσό λάμα'],
+  ['Celestial Dragon', 'Ουράνιος δράκος'],
+  ['Diamond Llama', 'Διαμαντένιο λάμα'],
+  ['Cyber Cat', 'Κυβερνογάτα'],
+  ['Cosmic Octopus', 'Κοσμικό χταπόδι']
 ]
 export const avatarCount = avatarEmoji.length + avatarNames.length
 // Earned portraits are appended so existing player IDs and saved results stay stable.
 export const rewardStars = Object.freeze([3, 12, 30, 54])
-export const baseAvatarCount = avatarCount - rewardStars.length
+export const rewardDays = Object.freeze([3, 7, 14, 30])
+export const rewardBlitz = Object.freeze([3, 5])
+export const baseAvatarCount = avatarCount - rewardStars.length - rewardDays.length - rewardBlitz.length
 
-export function avatarUnlocked(index, stars = 0) {
-  return Number.isInteger(index) && index >= 0 && index < avatarCount &&
-    (index < baseAvatarCount || (Number.isInteger(stars) && stars >= rewardStars[index - baseAvatarCount]))
+export function avatarUnlocked(index, stars = 0, bestStreak = 0, blitzBest = 0) {
+  if (!Number.isInteger(index) || index < 0 || index >= avatarCount) return false
+  if (index < baseAvatarCount) return true
+  const reward = index - baseAvatarCount
+  if (reward < rewardStars.length) return Number.isInteger(stars) && stars >= rewardStars[reward]
+  const dayIndex = reward - rewardStars.length
+  if (dayIndex < rewardDays.length) return Number.isInteger(bestStreak) && bestStreak >= rewardDays[dayIndex]
+  return Number.isInteger(blitzBest) && blitzBest >= rewardBlitz[dayIndex - rewardDays.length]
 }
 
 const ink = '#181439'
@@ -50,6 +63,16 @@ const pair = shape => shape + `<g transform="translate(64 0) scale(-1 1)">${shap
 const eye = (x, y, r = 4) => dot(ink, x, y, r) + dot('white', x - 1, y - 1, 1.3)
 const star = (x, y, color = gold) =>
   `<path fill="${color}" transform="translate(${x} ${y})" d="M0-6 2-2 6 0 2 2 0 6-2 2-6 0-2-2Z"/>`
+
+const llama = (coat, shade, ears) =>
+  pair(path(coat, 'M17 25Q9 11 16 6Q21 3 25 21Z', 2.3) +
+    path(ears, 'M18 21Q14 13 17 10Q20 12 21 19Z')) +
+  path(coat, 'M21 57L22 43Q11 39 15 31Q13 17 25 17H39Q51 17 49 31Q53 39 42 43L43 57Q32 64 21 57Z', 2.3) +
+  path(shade, 'M16 33Q24 44 38 39L48 35L41 43V53L23 55V42Q16 40 16 33')
+const muzzle = fill =>
+  path(fill, 'M21 40C21 29 43 29 43 40C43 50 21 50 21 40Z') +
+  path(ink, 'M27 36Q32 33 37 36Q32 43 27 36') +
+  path('none', 'M26 41Q29 45 32 41Q35 45 38 41M32 41V38', 1.9)
 
 const portraits = [
   ['#8d5be5', '#6739bd',
@@ -292,7 +315,75 @@ const portraits = [
     path(gold, 'M17 26L13 9L25 16L32 4L39 16L51 9L47 26Q32 21 17 26Z', 2.2) +
     path('none', 'M18 22Q32 18 46 22', 2.5, '#eb8529') +
     path(aqua, 'M27 18L32 11L37 18L32 24Z', 1.9) +
-    pair(dot('#f32e7f', 21, 20, 2.1, 1)) + star(49, 13, snow)]
+    pair(dot('#f32e7f', 21, 20, 2.1, 1)) + star(49, 13, snow)],
+
+  ['#6250c4', '#3c205f',
+    pair(path('#ff5733', 'M13 34Q7 24 11 10L28 21Z', 2.4) +
+      path('#762444', 'M15 28L13 16L22 23Z')) +
+    path('#ff8326', 'M10 38L14 28Q18 19 27 18H37Q46 19 50 28L54 38L58 35Q57 49 32 57Q7 49 6 35Z', 2.4) +
+    path('#ff4326', 'M31 31C20 24 21 16 24 12L28 16Q27 9 36 4Q34 10 39 15L43 12Q46 24 31 31Z', 2.2) +
+    path('#ffed62', 'M31 28Q24 23 25 19L31 21L33 13Q40 22 31 28') +
+    path(snow, 'M9 39Q19 35 32 44Q45 35 55 39Q45 51 32 55Q19 51 9 39') +
+    pair(path(ink, 'M15 29L28 34Q18 41 15 29') + dot('white', 21, 33, 1.15) +
+      path('#f54522', 'M12 40L23 40L16 43ZM18 45L25 42L22 47Z')) +
+    path(ink, 'M27 42Q32 39 37 42Q32 50 27 42') +
+    path('none', 'M26 47Q32 52 38 47', 2) + star(8, 27, gold) + star(52, 45, gold)],
+
+  ['#e84986', '#912462',
+    llama(gold, '#f5861b', '#c94a36') +
+    path('#ffae1a', 'M16 25Q11 17 21 16Q22 10 29 13Q36 6 40 14Q50 12 49 21Q48 26 40 23Q35 27 30 23Q24 27 21 23Z', 2.1) +
+    path('#fff49c', 'M16 21Q16 17 23 18Q23 13 30 15Q35 9 39 16Q45 13 47 19Q35 15 16 21') +
+    eye(23, 30, 4.1) + path('none', 'M37 31Q41 26 45 31', 2.9) +
+    pair(dot('#ff8453', 19, 36, 2.5)) + muzzle('#fff5b4') +
+    path('#d92852', 'M20 47L32 52L44 47V55L32 60L20 55Z', 2) +
+    dot('#ffab19', 32, 55, 6.3, 2) + star(32, 55, '#fff68d') +
+    star(48, 14, 'white') + star(9, 33, '#fff79f') + star(53, 46, snow)],
+
+  ['#315686', '#26165a',
+    pair(path(gold, 'M17 25L9 16L16 17L18 6L23 16L27 12L24 25Z', 2.3) +
+      path('#018c85', 'M20 24L5 22L10 34L5 39L22 46Z', 2.3)) +
+    path('#16ce92', 'M10 36L14 25Q28 8 45 21L50 25L54 36L46 48L41 49L32 60L23 49L18 48Z', 2.4) +
+    pair(path(snow, 'M13 26L29 32Q19 42 13 26Z', 1.8) + dot(ink, 22, 32, 3.2) +
+      path('none', 'M13 24L28 30', 3, '#c7ffbf')) +
+    path('#a6ffbb', 'M17 43C17 32 47 32 47 43Q47 52 32 53Q17 52 17 43Z', 2.1) +
+    pair(dot(ink, 26, 40, 2) + path('none', 'M25 44C12 38 10 49 7 39', 3.2, gold) +
+      path('white', 'M19 45L25 46L23 51Z', 1.3)) +
+    path(aqua, 'M24 18L32 6L40 18L32 29Z', 2.2) + path('#0582bc', 'M26 18H38L32 26Z') +
+    star(32, 16, 'white') + star(53, 24, snow) + star(16, 51, gold)],
+
+  ['#5950cf', '#302284',
+    llama('#73fff2', '#1abac9', '#1b89ca') +
+    pair(path('#2dd7e8', 'M16 25L25 20L19 34L16 32Z') + path('#b9fbff', 'M19 34L25 20L31 24Z')) +
+    path('#20cce3', 'M14 20L21 12L27 14L32 4L37 14L43 12L50 20L42 25L32 22L22 25Z', 2.1) +
+    pair(path('#d8ffff', 'M16 20L21 14L26 16L22 22Z') + path('#1588cc', 'M23 23L27 15L32 21Z')) +
+    path('#aaffff', 'M25 16L32 5L39 16L32 25Z', 1.8) +
+    path('#239ff0', 'M27 16H37L32 23Z') + path('white', 'M27 15L32 8V15Z') +
+    pair(eye(23, 30, 4.1) + path('#2185c7', 'M16 35L19 33L22 35L19 38Z')) + muzzle('#ebffff') +
+    path('#4650ad', 'M20 47L32 52L44 47V55L32 60L20 55Z', 2) +
+    path(aqua, 'M24 54L28 50H36L40 54L32 62Z', 2) + path('#0794dc', 'M26 54H38L32 60Z') +
+    star(10, 28, snow) + star(54, 35, aqua) + star(17, 47, snow)],
+
+  ['#ff70bf', '#883ed3',
+    path('#484478', 'M9 40L11 10L25 18H39L53 10L55 40L46 51L32 56L18 51Z', 2.6) +
+    pair(path(aqua, 'M14 24L15 16L22 21Z') +
+      path('#979cf6', 'M8 28H14V42H8L5 36Z', 2.1) +
+      path('none', 'M12 44H21L25 49', 2.1, '#f764c2')) +
+    path(ink, 'M11 33Q11 25 19 25H45Q53 25 53 33Q53 42 42 42L32 39L22 42Q11 42 11 33Z', 2.2, '#cbdcff') +
+    pair(path(aqua, 'M16 30L28 33L25 37H19Z') + path(snow, 'M20 32L25 34L23 36Z')) +
+    path(gold, 'M31 9H39L33 16H38L27 28L30 20H25Z', 1.7) +
+    path(rose, 'M28 42H36L32 46Z', 1.4) +
+    path('none', 'M26 48Q30 50 32 46Q34 50 38 48', 2, snow) + star(48, 26, snow)],
+
+  ['#32448b', '#27144f',
+    path('#bd70ff', 'M15 36C1 0 63 0 49 36C55 25 64 35 58 44Q56 54 45 51Q42 63 32 53Q22 63 19 51Q8 54 6 44C0 35 9 25 15 36Z', 2.4) +
+    path('#8242d2', 'M11 41Q32 51 53 41C57 37 57 44 51 46L45 45L40 53L32 49L24 53L19 45L13 46Z') +
+    pair(path('none', 'M19 51L21 46M32 53L32 48M10 40Q12 46 16 42M23 51L26 48', 2) +
+      dot('#ffa3e0', 18, 38, 2.6) + eye(23, 32, 4.5)) +
+    path(ink, 'M27 37Q32 39 37 37C37 47 27 47 27 37Z') +
+    path(rose, 'M29 42Q32 40 35 42Q32 45 29 42') +
+    path(gold, 'M16 17Q6 17 20 21C50 26 63 20 47 17L45 13C84 20 34 38 8 21Q3 14 18 13Z', 1.8) +
+    path('none', 'M18 18Q24 11 33 12', 3.2, '#f8c5ff') +
+    star(41, 12, snow) + star(9, 28, aqua) + star(53, 23, snow)]
 ]
 
 const faces = portraits.map(([base, shade, art]) =>

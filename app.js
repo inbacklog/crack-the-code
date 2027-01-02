@@ -1,5 +1,7 @@
 import { alphabet, cheers, Game, generate, normalize, reactions, valid } from './game.js'
-import { avatarArt, avatarEmoji, avatarIndex, avatarNames, avatarUnlocked, baseAvatarCount, rewardStars } from './assets/avatars.js'
+import { avatarArt, avatarEmoji, avatarIndex, avatarNames, avatarUnlocked, baseAvatarCount, rewardStars, rewardDays, rewardBlitz } from './assets/avatars.js'
+import { Blitz, blitzDuration } from './assets/blitz.js'
+import { createBlitzUI } from './assets/blitz-ui.js'
 import { openNotes, clearNotes, snapshotNotes, restoreNotes } from './assets/notes.js'
 import { scoreCard, resultsText, resultsImage, nightImage } from './assets/results.js'
 import { leaders, nightRows, funAwards, announcement, bests, rivals } from './assets/night.js'
@@ -55,7 +57,15 @@ const solo = () => local?.players.size === 1
 const levelUI = createLevelUI({t, btn, primary})
 const progress = createProgress()
 const book = challengeBook()
-const challenges = createChallengeUI({t, btn, primary, book})
+const streakStart = baseAvatarCount + rewardStars.length
+const blitzStart = streakStart + rewardDays.length
+let blitz, bestInTab = 0
+function blitzBest() {
+  const saved = Number(read('blitz.best'))
+  if (Number.isSafeInteger(saved)) bestInTab = Math.max(bestInTab, saved)
+  return bestInTab
+}
+const challenges = createChallengeUI({t, btn, primary, book, streakGoal})
 let freeSolo, level, firstAttempts = 0, reward, challenge, friendId, lastKeys
 const settingsTitle = () => t('Game settings', 'Ρυθμίσεις παιχνιδιού')
 const how = () => t('How to play', 'Πώς παίζεται')
@@ -87,7 +97,7 @@ let topIds = new Set()
 const faces = [...avatarEmoji, ...avatarNames]
 const artStart = faces.length - avatarNames.length
 let face = Number(read('avatar') ?? -1)
-if (!avatarUnlocked(face, progress.stars)) face = artStart + Math.floor(Math.random() * (baseAvatarCount - artStart))
+if (!avatarUnlocked(face, progress.stars, book.stats().best, blitzBest())) face = artStart + Math.floor(Math.random() * (baseAvatarCount - artStart))
 const avatar = (name, choice) => {
   const i = avatarIndex(name, choice)
   if (i >= artStart) return `<span aria-hidden="true" class="avatar illustrated">${avatarArt(i)}</span>`
@@ -95,6 +105,7 @@ const avatar = (name, choice) => {
 }
 
 const chat = createChat({ net, t, esc, modal, avatar, icon })
+const blitzUI = createBlitzUI({t, btn, primary, avatar})
 const dailyBoard = createDailyBoard({backend:BACKEND,t,esc,btn,avatar,read,save,dialog,modal,dismiss,
   share:showChallengeShare,shortDate:challenges.shortDate})
 const support = createSupport($('#supportCard'), t)
@@ -332,6 +343,7 @@ function updateTurn() {
   else feedback()
 }
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkBlitzClock()
   if (!document.hidden) turnMessage(false)
 })
 async function toggleAlerts() {
@@ -444,23 +456,38 @@ function home() {
 
 function chooseAvatar(id) {
   const who = id && byId(id)
+  book.session(athensDay())
+  const {best} = book.stats()
+  const speed = blitzBest()
+  const section = (icon, label, total) => `<div class="face-section">${icon} ${label}<b>${total}</b></div>`
+  const sections = {
+    [baseAvatarCount]: section('★', t('Solo stars','Αστέρια στο Σόλο'), progress.stars),
+    [streakStart]: section('🔥', t('Best daily streak','Καλύτερο σερί ημερών'), best),
+    [blitzStart]: section('⚡', t('Blitz record','Ρεκόρ Blitz'), speed),
+    0: section('', 'Emoji', ''),
+  }
   modal(
     t('Choose avatar', 'Διάλεξε avatar'),
     `${btn('mystery', icon('dice', 21) + t('Mystery avatar', 'Avatar έκπληξη') + icon('spark', 19), 'mystery-btn', `data-id="${esc(id)}"`)}
     <div class="faces">${
       faces.map((_, i) => (i + artStart) % faces.length).map(i => {
         const cost = rewardStars[i-baseAvatarCount]
-        const locked = !avatarUnlocked(i, progress.stars)
+        const days = rewardDays[i-streakStart]
+        const codes = rewardBlitz[i-blitzStart]
+        const locked = !avatarUnlocked(i, progress.stars, best, speed)
         const caption = i < artStart ? faces[i] : t(...faces[i])
-        const suffix = locked ? t(` · Earn ${cost} stars in Solo`, ` · Κέρδισε ${cost} αστέρια στο Σόλο`) : ''
-        const badge = !cost ? '' : `<span class="avatar-cost">${locked ? icon('lock',11) : icon('check',11)} ${cost}★</span>`
-        return btn('face', avatar('', i) + badge, 'avatar-btn',
+        const suffix = !locked ? '' : codes
+          ? t(` · Crack ${codes} codes in one Blitz`, ` · Βρες ${codes} κωδικούς σε ένα Blitz`)
+          : days
+          ? t(` · Solve the daily challenge ${days} days in a row`, ` · Λύσε τον γρίφο ημέρας ${days} μέρες στη σειρά`)
+          : t(` · Earn ${cost} stars in Solo`, ` · Κέρδισε ${cost} αστέρια στο Σόλο`)
+        const badge = i < baseAvatarCount ? '' : `<span class="avatar-cost">${icon(locked ? 'lock' : 'check',11)} ${cost || days || codes}</span>`
+        return (sections[i] || '') + btn('face', avatar('', i) + badge, codes ? 'avatar-btn blitz-face' : 'avatar-btn',
           `data-value="${i}" data-id="${esc(id)}" ${title(caption+suffix)} aria-pressed="${
             i === (who ? avatarIndex(who.name, who.avatar) : face)
           }" ${locked ? 'disabled' : ''}`)
       }).join('')
-    }</div>
-    <p class="tiny center">${t('Solo stars unlock special avatars.', 'Τα αστέρια στο Σόλο ξεκλειδώνουν νέα avatar.')} ★ ${progress.stars}/72</p>`,
+    }</div>`,
   )
 }
 
@@ -806,6 +833,13 @@ const time = (ms) => {
 const ratio = (n) => n == null ? '–' : n + '/' + view.settings.length
 function updateTime() {
   if (!view) return
+  const clock = $('#blitz-clock')
+  if (clock) {
+    const left = blitz.remaining()
+    clock.textContent = time(Math.ceil(left / 1000) * 1000)
+    clock.classList.toggle('urgent', left <= 10000)
+    $('#blitz-bar').style.transform = `scaleX(${left/blitzDuration})`
+  }
   const now = view.phase === 'playing' ? Date.now() + (local ? 0 : net.clockOffset) : view.now
   const digit = $('#count-digit')
   if (digit) {
@@ -1386,6 +1420,11 @@ function skipMove() {
 }
 function playing() {
   const p = me(), s = view.settings
+  if (blitz) {
+    const last = p.history.at(-1)
+    const previous = last ? `<b>${historyCode(last.guess)}</b><strong>${ratio(last.score)}</strong>` : ''
+    return blitzUI.play(blitz, previous, editor(false), historyPane())
+  }
   if (view.countingDown) return countdown()
   const scored = p.latest != null && !p.submitted && p.id !== view.dealer && !p.spectator
   const near = scored && p.latest === s.length - 1 && view.phase === 'playing'
@@ -1484,8 +1523,15 @@ function showSeatResult(id) {
 }
 
 function ended() {
+  if (blitz) {
+    const earned = rewardBlitz.map((n,i) => n > blitz.priorBest && n <= blitz.score
+      ? rewardNotice(blitzStart+i) : '').join('')
+    const reveal = slots(view.secret,view.settings.length) + (me().attempts ? personalResult(me()) : '')
+    return blitzUI.result(blitz, blitzBest(), earned, reveal, me().attempts > 1 ? historyPane() : '')
+  }
   if (challenge) return `<div class="layout"><div class="stack">
       ${challenges.outcome(challenge,view.winners.length > 0,me().attempts)}
+      ${rewardNotice()}
       <section class="pane reveal center"><h3>${icon('unlock')}${t('The secret code','Ο μυστικός κωδικός')}</h3>
         ${slots(view.secret,view.settings.length)}${personalResult(me())}</section>
     </div><div class="stack">${historyPane()}${challenge.kind === 'friend' ? challenges.info(challenge) : ''}</div></div>`
@@ -1622,7 +1668,7 @@ function receive(next) {
   }
   view = next
   if (!local) chat.refresh()
-  if (solo() && !challenge && next.phase === 'playing') {
+  if (solo() && !challenge && !blitz && next.phase === 'playing') {
     lastKeys = next.choices
     friendId = reward = null
   }
@@ -1695,12 +1741,21 @@ function status(s) {
     render()
   }
 }
-function rewardNotice() {
-  if (!reward) return ''
+function streakGoal({current, best}) {
+  const i = rewardDays.findIndex(n => n > best)
+  if (i < 0 || reward) return ''
+  const index = streakStart + i
+  return `<div class="streak-goal">${avatar('',index)}
+    <div><small>${t('Next avatar','Επόμενο avatar')}</small><b>${t(...faces[index])}</b></div>
+    <strong>${current}/${rewardDays[i]}</strong></div>`
+}
+
+function rewardNotice(index = reward) {
+  if (!index) return ''
   return `<section class="pane reward-notice">
-    ${avatar('',reward)}
-    <div><small>${t('Avatar unlocked!', 'Νέο avatar!')}</small><strong>${t(...faces[reward])}</strong></div>
-    ${face === reward ? icon('check') : btn('use-reward', t('Use','Επιλογή'),'mini')}
+    ${avatar('',index)}
+    <div><small>${t('Avatar unlocked!', 'Νέο avatar!')}</small><strong>${t(...faces[index])}</strong></div>
+    ${face === index ? icon('check') : btn('use-reward', t('Use','Επιλογή'),'mini',`data-value="${index}"`)}
   </section>`
 }
 
@@ -1785,7 +1840,14 @@ function challengeHeader() {
 
 function applyChallenge(packet) {
   const {kind,id,target,token,view:next} = packet
+  const before = kind === 'daily' && book.stats(id).best
   book.remember(packet)
+  reward = null
+  if (kind === 'daily' && next.winners.includes(next.me)) {
+    const best = book.stats(id).best
+    const i = rewardDays.findIndex(days => before < days && best >= days)
+    if (i !== -1) reward = streakStart + i
+  }
   challenge = {kind,id,target,token}
   // Keep the player's nickname and appearance on this device.
   next.players[0].name = freeSolo.players.get(freeSolo.host).name
@@ -1832,7 +1894,7 @@ async function submitChallenge(action) {
 
 function backToSolo() {
   if (!challenge) return
-  challenge = null
+  challenge = reward = null
   history.replaceState(null,'',location.pathname)
   receive(freeSolo.view(freeSolo.host))
 }
@@ -1882,7 +1944,43 @@ function playLevel(number, second = false) {
   receive(game.view(id))
 }
 
+function startBlitz() {
+  if (!blitz || !solo() || !['lobby','ended'].includes(view.phase)) return
+  const player = freeSolo.players.get(freeSolo.host)
+  blitz = new Blitz(player.name, player.avatar)
+  blitz.priorBest = blitzBest()
+  local = blitz.game
+  receive(local.view(local.host))
+}
+
+function finishBlitz() {
+  if (!blitz?.game || view.phase !== 'playing') return
+  blitz.finish()
+  receive(local.view(local.host))
+  if (blitz.score > blitz.priorBest) celebrate()
+}
+
+function checkBlitzClock() {
+  if (blitz?.game && view.phase === 'playing' && !blitz.remaining()) finishBlitz()
+}
+
+function guessBlitz(guess) {
+  const solved = blitz.guess(guess)
+  if (blitz.game.phase === 'ended') return finishBlitz()
+  resetEntry()
+  if (solved) {
+    if (blitz.score > blitzBest()) {
+      bestInTab = blitz.score
+      save('blitz.best', String(blitz.score))
+    }
+    local = blitz.game
+    feedback('vault')
+  }
+  receive(local.view(local.host))
+}
+
 function soloLobby(s) {
+  if (blitz) return blitzUI.intro(blitzBest())
   if (level) return levelUI.map(level, progress)
   const pools = ['numbers','colors','animals','greek','english','mixed']
   const sample = { numbers:'123', greek:'ΑΒΓ', english:'ABC', mixed:'A7Z' }
@@ -1897,6 +1995,7 @@ function soloLobby(s) {
     <div class="line"><h3>${icon('user')}${soloTitle()}</h3>${playerFace(me())}</div>
     ${levelUI.banner(progress)}
     ${challenges.tile()}
+    ${blitzUI.tile(blitzBest())}
     <div class="free-play-label">${t('Free play','Ελεύθερο παιχνίδι')}</div>
     <div class="solo-pools">${options}</div>
     <p class="tiny">${s.surprise ? '🎲 ' : ''}${s.length} × ${label(s.pool,t)} · ${label(s.difficulty,t)}
@@ -1947,6 +2046,7 @@ function send(action) {
   if (challenge) return submitChallenge(action)
   if (!local) return net.send(action)
   try {
+    if (blitz && action.type === 'guess') return guessBlitz(action.guess)
     const actor = action.type === 'guess'
       ? view.me
       : action.type === 'start'
@@ -2088,7 +2188,7 @@ function leave(permanent = false) {
   local = null
   challenge = friendId = lastKeys = reward = null
   firstAttempts = 0
-  level = freeSolo = null
+  blitz = level = freeSolo = null
   localNames = ['', '']
   if (net.status !== 'closed') {
     if (permanent || me()?.spectator) net.close()
@@ -2277,8 +2377,9 @@ document.addEventListener('click', async (e) => {
     case 'face': {
       const who = id && byId(id)
       const current = who ? avatarIndex(who.name, who.avatar) : face
-      const choice = act === 'mystery' ? randomFace(faces.length, current, progress.stars) : Number(value)
-      if (!avatarUnlocked(choice,progress.stars)) break
+      const {best} = book.stats()
+      const choice = act === 'mystery' ? randomFace(faces.length, current, progress.stars, best, blitzBest()) : Number(value)
+      if (!avatarUnlocked(choice,progress.stars,best,blitzBest())) break
       if (!local || id === view.host) {
         face = choice
         save('avatar', String(face))
@@ -2312,14 +2413,41 @@ document.addEventListener('click', async (e) => {
     case 'solo':
       newSolo()
       break
+    case 'blitz':
+      blitz = {intro:true}
+      reward = null
+      render()
+      globalThis.scrollTo(0,0)
+      break
+    case 'blitz-start':
+    case 'blitz-again':
+      startBlitz()
+      break
+    case 'blitz-exit':
+      if (view.phase === 'playing') {
+        confirmAction('blitz-end', t('End Blitz now? The clock is running.', 'Λήξη Blitz; Ο χρόνος μετράει.'))
+      } else {
+        blitz = null
+        local = freeSolo
+        receive(local.view(local.host))
+        globalThis.scrollTo(0,0)
+      }
+      break
+    case 'blitz-end':
+      finishBlitz()
+      break
     case 'boss-next':
       playLevel(level.number,true)
       break
     case 'use-reward':
-      if (reward && avatarUnlocked(reward,progress.stars)) {
-        face = reward
+      if (avatarUnlocked(Number(value),progress.stars,book.stats().best,blitzBest())) {
+        face = Number(value)
         save('avatar',String(face))
-        send({type:'avatar',id:view.me,avatar:face})
+        if (challenge || blitz) {
+          freeSolo.act(freeSolo.host, {type:'avatar',avatar:face})
+          me().avatar = face
+          render()
+        } else send({type:'avatar',id:view.me,avatar:face})
       }
       break
     case 'daily':
@@ -2620,6 +2748,7 @@ document.addEventListener('click', async (e) => {
 })
 dialog.addEventListener('cancel', dismiss)
 setInterval(() => {
+  checkBlitzClock()
   if (local?.tick()) {
     if (local.phase === 'ended') {
       pass = null

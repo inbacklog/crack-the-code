@@ -8,7 +8,22 @@ A player or the game sets a secret. On **Easy**, the default, a secret of `5832`
 
 Open **How to play** for illustrated examples, or try **Practice game** on the home screen. Arrange three animals, submit the guess and use the exact-position count to find the right order. The tutorial is local, works offline after the first load and awards no points.
 
-In **Solo**, open **Levels** for a series of puzzles or pick your own category under **Free play** and press **Start game**. The computer creates a fresh secret on your device. No nickname or invitation is required.
+In **Solo**, choose **Levels**, **Daily challenge**, **Blitz** or **Free play**. No nickname or invitation is required. [Δες όλες τις αλλαγές στα ελληνικά](CHANGELOG.el.md).
+
+### Solo Blitz
+
+Open **Solo → Blitz → Start Blitz**. How many codes can you crack in one minute? Use each key exactly once. Begin with two animals, then three colors, digits and letters. From the fifth code on, arrange four symbols. A correct guess starts the next puzzle immediately. The same 60-second clock runs throughout, including while switching tabs or deciding whether to end the game early. Replay with a fresh minute. Reloading ends a run.
+
+The personal best is saved in this browser on each new high score. Blitz uses the same local game rules as Levels and works offline after the first complete load. The timer checks both elapsed and wall time before accepting a guess. No Blitz scores, codes or guesses are uploaded.
+
+### Rare avatars
+
+| How to unlock | Rewards |
+| --- | --- |
+| Best score in one Blitz | 3 codes → Cyber Cat · 5 → Cosmic Octopus |
+| Best daily winning streak | 3 days → Fire Fox · 7 → Golden Llama · 14 → Celestial Dragon · 30 → Diamond Llama |
+
+Tap **Use** on a new reward or select a portrait later from the avatar picker. Existing daily wins count. Missing a day leaves earned portraits available. The picker shows your best in each category. Rewards are cosmetic and use local browser progress. Clearing site data removes them. If storage is blocked, new rewards last only in this tab.
 
 ### Solo levels
 
@@ -41,12 +56,12 @@ Up to 32 entries can join per day. Each daily run can appear once on a given boa
 
 ### Multiplayer
 
-1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to choose from 32 starting avatars and four Solo rewards or let the mystery button reveal an unlocked one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
+1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to choose from 32 starting avatars and ten Solo rewards or let the mystery button reveal an unlocked one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
 3. For everyone to guess, turn on **Automatic dealer** in the lobby and tap **Start game**. The host plays in every round too. Online the server keeps the secret until the reveal. Rematches keep this choice and generate a new puzzle. For a human dealer, leave the switch off and choose **Set code & start**. Tournament and Dealer Challenge require a human dealer.
 4. After the reveal, play again in the same room. Each win earns one point. Series wins reset after someone reaches the target. Room points carry over. Choose **Share results** to preview and save an image.
 
-**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Διάλεξε ένα από τα 32 αρχικά avatar ή τα 4 που ξεκλειδώνεις στο Σόλο, όπως το Λάμα Φαρμακοποιός και πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
+**Στα ελληνικά** · [Άνοιξε το παιχνίδι](https://inbacklog.github.io/crack-the-code/), διάλεξε ελληνικά και φτιάξε δωμάτιο με το ψευδώνυμό σου. Υπάρχουν 32 αρχικά avatar και άλλα 10 που ξεκλειδώνεις στο Σόλο. Πάτα **Αντιγραφή link** για να στείλεις την πρόσκληση στην παρέα ή δείξε το QR. Ο dealer ορίζει αριθμούς ή γράμματα, μήκος κωδικού, δυσκολία, πόσες νίκες χρειάζονται και ποιος παίρνει σειρά ως dealer. Το **2/4** σημαίνει ότι δύο χαρακτήρες είναι στη σωστή θέση. Το παιχνίδι δεν λέει ποιοι. Με αυτόματο dealer παίζουν όλοι.
 
 ### Joining late or coming back
 
@@ -262,6 +277,8 @@ Run `node tests/reentry.mjs` to check rejoining from home and a fresh tab, nickn
 Run `node tests/transfer.mjs` to move a sealed guess to another profile in a locked room and cheer a joint winner. Run `node tests/refresh.mjs` for online tab restoration and cleanup. Run `node tests/attendance.mjs` for a real 45-second wait, confirmed skip, limits and late entry. Run `node tests/rivalry.mjs` for bilingual duels, ties and personal records.
 
 Run `node tests/levels.mjs` for bilingual offline Solo progression, retry, unlocking, storage and Free play at mobile and desktop sizes.
+
+Run `node tests/blitz.mjs` for offline play, keyboard changes, countdown, replay, early exit, personal bests and both Blitz portraits. The daily tests in `tests/challenges.mjs` cover all four streak thresholds with past dates seeded only in isolated test profiles.
 
 Run `node tests/boss.mjs` to check two-stage wins, losses and the avatar rewards. Run `node tests/challenges.mjs` against the server to check two separate daily runs, reload, streaks, sharing, friend invites and result comparison.
 

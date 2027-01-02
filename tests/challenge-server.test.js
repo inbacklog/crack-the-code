@@ -19,10 +19,10 @@ test('a friends board shares verified results but no puzzle, attempts in progres
   assert.equal(invite.joined,true)
   assert.deepEqual(invite.entries,[{name:'Άννα',avatar:1,me:true,state:'playing',attempts:null}])
   const view = p => post({action:'board',id,token:p.token})
-  const join = {action:'boardJoin',id,token:b.token,name:'Bob',avatar:3}
+  const join = {action:'boardJoin',id,token:b.token,name:'Bob',avatar:41}
   assert.deepEqual((await view(b)).entries,[])
   await assert.rejects(post({...join,name:'άννα'}), /nameTaken/)
-  for (const fields of [{name:''},{name:'a'.repeat(21)},{name:'a\u202Eb'},{avatar:36},{avatar:-1}]) {
+  for (const fields of [{name:''},{name:'a'.repeat(21)},{name:'a\u202Eb'},{avatar:42},{avatar:-1},{avatar:41.5}]) {
     await assert.rejects(post({...join,...fields}), /invalid/)
   }
   const friend = await post(invitation)
@@ -34,7 +34,7 @@ test('a friends board shares verified results but no puzzle, attempts in progres
   await post(guess(b,answer))
   const joined = await post(join)
   assert.deepEqual(joined.entries[0],{name:'Άννα',avatar:1,me:false,state:'playing',attempts:null})
-  assert.deepEqual(joined.entries[1],{name:'Bob',avatar:3,me:true,state:'won',attempts:1})
+  assert.deepEqual(joined.entries[1],{name:'Bob',avatar:41,me:true,state:'won',attempts:1})
   assert.deepEqual(await post({...join,name:'Duplicate'}),joined)
   await post({...join,name:'Cat',token:c.token})
   await post(guess(a,answer,1))

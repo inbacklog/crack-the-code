@@ -1,3 +1,5 @@
+import { avatarCount } from './assets/avatars.js'
+
 // The same rules run on the room server and in pass & play. Only view(id)
 // crosses the network. A transport must bind id to the sender, never to a
 // player ID specified inside a guess.
@@ -407,7 +409,7 @@ export class Game {
         break
       }
       case 'avatar':
-        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < 36)
+        check(Number.isInteger(action.avatar) && action.avatar >= 0 && action.avatar < avatarCount)
         p.avatar = action.avatar
         break
       case 'vote':

@@ -52,6 +52,55 @@ async function follow(p,url) {
   await p.locator(data.view.phase === 'playing' ? '#editor' : '.challenge-result').waitFor()
   return data
 }
+// [daily wins in a row, avatar ID, use narrow Greek profile]
+const streakRewards = [[3,36,false], [7,37,true], [14,38,true], [30,39,false]]
+async function rareAvatar(url, day, answer, days, index, mobile) {
+  const p = await tab(mobile)
+  const label = 'reward-' + days + (mobile ? '-el' : '-en')
+  const face = id => p.locator('.faces [data-act=face][data-value="'+id+'"]')
+  async function checkPicker(streak) {
+    for (const [threshold,id] of streakRewards) {
+      assert.equal(await face(id).isEnabled(), streak >= threshold, 'Avatar '+id+' at '+streak+' days')
+    }
+    for (const id of [32,33,34,35,40,41]) {
+      assert.ok(await face(id).isDisabled(), 'Daily wins must not unlock Solo star or Blitz reward '+id)
+    }
+  }
+  // Only past wins are fixtures. Today is the real puzzle in a fresh profile.
+  const end = Date.parse(day + 'T00:00:00Z')
+  const wins = Array.from({length:days-1}, (_,i) =>
+    new Date(end - (days-1-i)*86400000).toISOString().slice(0,10))
+  await p.goto(base,{timeout:95000})
+  await p.evaluate(wins => localStorage.setItem('crack.challenges.v1', JSON.stringify({wins})), wins)
+  await p.reload()
+  await click(p,'avatar')
+  await checkPicker(days-1)
+  await click(p,'close')
+  const opened = await follow(p,url)
+  assert.equal(opened.id,day)
+  assert.equal(opened.view.secret,null)
+  const solved = await send(p,answer)
+  assert.equal(solved.view.winners.length,1)
+  await control(p,'use-reward').waitFor()
+  assert.equal(await p.locator('.daily-week .hit').count(),Math.min(days,7))
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('crack.challenges.v1')).wins), [...wins,day])
+  await shot(p,label)
+  await click(p,'use-reward')
+  assert.equal(await p.evaluate(() => localStorage.getItem('crack.avatar')),String(index))
+  await control(p,'use-reward').waitFor({state:'hidden'})
+  await p.goto(base)
+  await click(p,'avatar')
+  await checkPicker(days)
+  assert.equal(await face(index).getAttribute('aria-pressed'),'true')
+  await face(index).evaluate(node => node.scrollIntoView({block:'center',behavior:'instant'}))
+  assert.ok(await p.locator('.avatar-cost').evaluateAll(nodes => nodes.every(n => n.clientHeight < 24)))
+  await shot(p,label+'-chooser')
+  await face(0).click()
+  await click(p,'avatar')
+  await face(index).click()
+  assert.equal(await p.evaluate(() => localStorage.getItem('crack.avatar')),String(index))
+  await p.context().close()
+}
 const boardAction = (p,name) => p.locator('#modal[open] [data-board="'+name+'"]').click()
 async function boardShot(p,label) {
   const board = p.locator('#modal[open] .friend-board')
@@ -147,6 +196,8 @@ try {
   assert.equal(finished.view.winners.length,1)
   assert.equal(await a.locator('.daily-week .hit').count(),1)
   await shot(a,'solved-el')
+  for (const reward of streakRewards) await rareAvatar(dailyURL,first.id,answer,...reward)
+  console.log('Passed 3/7/14/30-day streak rewards, saved portraits, picker and independent Blitz and level locks.')
   await click(a,'share-challenge')
   assert.equal(await a.locator('.challenge-share input').inputValue(),dailyURL)
   const text = await a.locator('.challenge-share p').innerText()

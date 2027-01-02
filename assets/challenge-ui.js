@@ -11,7 +11,7 @@ const calendar = `<svg class="daily-icon" aria-hidden="true" viewBox="0 0 56 56"
     <path d="m28 22 3.8 7.2 8.2 1.2-6 5.7 1.5 8-7.5-3.8-7.5 3.8 1.5-8-6-5.7 8.2-1.2Z" fill="#ffce35" stroke-width="2"/>
   </g></svg>`
 
-export function createChallengeUI({ t, btn, primary, book }) {
+export function createChallengeUI({ t, btn, primary, book, streakGoal }) {
   const title = kind => kind === 'daily' ? t('Daily challenge','Γρίφος ημέρας')
     : t('Friend challenge','Πρόκληση φίλου')
   const count = n => n === 1 ? t('1 guess', '1 προσπάθεια') : t(`${n} guesses`, `${n} προσπάθειες`)
@@ -41,6 +41,7 @@ export function createChallengeUI({ t, btn, primary, book }) {
       <div class="line"><strong>🔥 ${t('Streak','Σερί')} · ${days(current)}</strong>
         <small>${t('Best','Ρεκόρ')} · ${best}</small></div>
       <div class="daily-week" aria-label="${t('Last seven days','Τελευταίες επτά ημέρες')}">${ticks}</div>
+      ${streakGoal({current,best})}
     </div>`
   }
   function info({kind,id,target}) {

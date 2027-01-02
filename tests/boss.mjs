@@ -37,8 +37,9 @@ async function fit(label) {
 
 async function rewards(earned) {
   await tap('avatar')
-  await face(35).waitFor()
-  assert.equal(await find('.faces [data-act="face"]').count(), 36)
+  await face(41).waitFor()
+  assert.equal(await find('.faces [data-act="face"]').count(), 42)
+  for (let id = 36; id < 42; id++) assert.ok(await face(id).isDisabled(), 'avatar ' + id)
   assert.ok(await face(31).isEnabled())
   for (let id = 32; id < 36; id++) assert.equal(await face(id).isEnabled(), id < 32 + earned, 'avatar ' + id)
   await face(35).scrollIntoViewIfNeeded()

@@ -1,6 +1,7 @@
 // Server only. A shared challenge identifies a puzzle, never a player's attempt.
 // Each private attempt has its own token and the same filtered view as a room.
 import { alphabet, Game, normalize, valid } from './game.js';
+import { avatarCount } from './assets/avatars.js';
 
 const DAY = 86_400_000;
 const athens = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Athens' });
@@ -96,7 +97,7 @@ export function createChallenges(store) {
     if (joining) {
       check(typeof name === 'string' && !/[\p{C}]/u.test(name));
       name = name.normalize().trim().replace(/\s+/gu, ' ');
-      check(name && [...name].length <= 20 && Number.isInteger(avatar) && avatar >= 0 && avatar < 36);
+      check(name && [...name].length <= 20 && Number.isInteger(avatar) && avatar >= 0 && avatar < avatarCount);
     }
     if (create) id = crypto.randomUUID();
     check(uuid(id));

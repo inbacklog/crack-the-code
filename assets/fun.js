@@ -62,10 +62,10 @@ export function randomName(t, used) {
   return choices[Math.floor(Math.random() * choices.length)]
 }
 
-export function randomFace(count, current, stars = 0) {
+export function randomFace(count, current, stars = 0, bestStreak = 0, blitzBest = 0) {
   const faces = []
   for (let i = 0; i < count; i++) {
-    if (i !== current && avatarUnlocked(i, stars)) faces.push(i)
+    if (i !== current && avatarUnlocked(i, stars, bestStreak, blitzBest)) faces.push(i)
   }
   return faces[Math.floor(Math.random() * faces.length)]
 }
