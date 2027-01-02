@@ -6,7 +6,8 @@ export const defaults = Object.freeze({
   tournament: false, dealerChallenge: false, streaks: false, achievements: false, surprise: false,
   mode: 'round', attempts: 0, roundTime: 0, gameTime: 0,
   cooldown: 0, duplicates: true, maxPlayers: 12, spectators: true,
-  lateJoin: false, target: 3, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false
+  lateJoin: false, target: 3, rotation: 'next', auto: false, visibility: 'semi', revealHistory: false,
+  whispers: 'always'
 })
 
 export const reactions = Object.freeze(['👏', '🔥', '🎉', '😄', '🤯', '🤝'])
@@ -29,6 +30,7 @@ const choices = {
   difficulty: [...Object.keys(extraKeys), 'expert'],
   mode: ['free', 'round', 'turn', 'survival'],
   visibility: ['public', 'semi', 'private'],
+  whispers: ['always', 'between', 'off'],
   rotation: ['stay', 'next', 'winner', 'random']
 }
 const bounds = {
@@ -422,6 +424,7 @@ export class Game {
       case 'settings': {
         check(admin && lobby && !this.inTournament, 'forbidden')
         const s = configure({ ...defaults, ...this.settings, ...this.manual }, action.settings)
+        check(id === this.host || s.whispers === (this.settings.whispers ?? defaults.whispers), 'forbidden')
         check(s.maxPlayers >= this.participants.length &&
           (s.spectators || this.players.size === this.participants.length), 'badSettings')
         if (s.target !== this.settings.target && this.members.some(m => m.wins >= s.target)) {

@@ -21,7 +21,7 @@
   font-weight: 750;
   text-align: left;
 }
-.game-rules :is(.rule-custom, .rule-difficulty, .rule-visibility, .rule-maxPlayers, small) {
+.game-rules :is(.rule-custom, .rule-difficulty, .rule-visibility, .rule-whispers, .rule-maxPlayers, small) {
   grid-column: 1 / -1;
 }
 .game-rules :is(input, select) {

@@ -58,6 +58,8 @@ The existing server handles `POST /challenge`. It checks guesses and keeps each 
 
 Πάτα το συννεφάκι πάνω αριστερά για να ανοίξεις ή να κλείσεις τη **Συνομιλία δωματίου**. Ο κόκκινος αριθμός δείχνει τα αδιάβαστα μηνύματα. Τα μηνύματα τα βλέπουν όλοι όσοι είναι συνδεδεμένοι στο ίδιο δωμάτιο, μαζί και οι θεατές. Με την έξοδο ή ανανέωση καθαρίζει η δική σου συνομιλία.
 
+Για **προσωπικό μήνυμα** πάτα το avatar στη λίστα παικτών ή στη βαθμολογία, ή διάλεξε παραλήπτη από το συννεφάκι. Το μοβ λουκέτο με το κίτρινο θαυμαστικό ανοίγει το αδιάβαστο μήνυμα. Η **Σίγαση** κρύβει τα επόμενα προσωπικά μηνύματα του συγκεκριμένου παίκτη σε αυτή την καρτέλα. Στις **Ρυθμίσεις παιχνιδιού → Προσωπικά μηνύματα** ο οικοδεσπότης επιλέγει «Πάντα», «Μόνο μεταξύ παρτίδων» ή «Κλειστά».
+
 Πάτα το ζάρι δίπλα στο ψευδώνυμο για ένα τυχαίο όνομα όπως «Πράκτορας Φέτα». Πάτα την εικόνα σου και επίλεξε **Avatar έκπληξη** για να διαλέξει το παιχνίδι για σένα.
 
 Αν τρία διαφορετικά άτομα στείλουν αντιδράσεις μέσα σε 2,5 δευτερόλεπτα, ξεκινά το **Πάρτι emoji**. Όταν σου λείπει μία σωστή θέση, π.χ. με **3/4**, το «Παραλίγο!» εμφανίζεται μόνο σε εσένα μετά την αποκάλυψη του σκορ. Η θέση παραμένει μυστική. Στις **Προτιμήσεις** ενεργοποίησε τα **Ηχητικά εφέ** για να ακούσεις το χρηματοκιβώτιο να ξεκλειδώνει όταν βρεθεί ο κωδικός.
@@ -150,6 +152,8 @@ The default remains Easy with scores visible and other players’ guesses hidden
 - **After the reveal**, compare your own exact final-round guess with the code and score. A missed round has no guess. On a shared device, select your nickname, then hide the comparison before passing the device on.
 - **Position locks** are private reminders. Select any box and type or erase without shifting other boxes. Use the padlock below a filled position to keep it across guesses or clear it by unlocking first. Locks never confirm correctness. Each local player has a separate draft. Online locks survive a refresh in the same tab until you leave or the game ends.
 - **Room chat** opens from the speech bubble at the top of an online room. Each admitted player and spectator receives new messages. Each tab keeps its most recent 60 messages in memory until refresh or exit. The server validates and rate-limits short plain text (up to 240 UTF-16 units), attaches the sender’s seat and broadcasts only within the room. Chat is excluded from saved snapshots, replays and result images.
+- **Private messages** open from a player’s avatar in the lobby or scores, the room chat recipient list or the purple lock with a yellow **!** for unread messages. Quick replies fill the composer for review. Each conversation has its own draft and up to 60 messages in this tab. Muting a player discards new incoming private messages from them locally until unmuted or until this visit ends. The red counter remains dedicated to room chat.
+- The host can set **Game settings → Private messages** to **Always** (default), **Between games only** (lobby and results), or **Off**. Both seats must be online and admitted. The server routes a separate `whisper` event to those two sockets only, with no privileged copy for the host or dealer. The server processes the text for delivery, so this is not end-to-end encryption. Messages have no offline queue or server history. Room closure, leaving or refreshing clears the tab’s messages.
 - **Podium and session stats** show the first three places, including ties. Winners share first place. Others rank by best result, then fewest attempts including host skips. The stats count completed games as a competitor, wins, average attempts per game and fastest correct submission excluding pauses. Players keep their records across series in the same room.
 - **Limits** apply per player or per game. Timers and cooldowns use seconds. Zero disables a limit, except for the survival default. A game can end without a winner.
 - **Visibility** controls what other players and spectators see. Public shows guesses and scores. Scores only (the default) hides the guesses. Private hides other players’ results and attempt counts. The human dealer sees live submissions, including pending guesses in rounds. Everyone sees the winning code and rankings at the end. Enable **Share all guesses after the game** to reveal previously hidden guesses too.
@@ -231,6 +235,8 @@ Run `node tests/offline.mjs` to check Solo, Greek mobile Pass & Play, private no
 Run `node tests/welcome.mjs` to check the guide, interactive lesson, manifest, achievement collection, favorite rules, help buttons, turn alerts and rematches. Browser installation and notification permission are simulated so the test cannot install software or request real OS permissions.
 
 Run `node tests/rounds.mjs` for default rounds, waiting avatars, private edits and locks, shared wins and bilingual room chat in three separate browser profiles.
+
+Run `node tests/whispers.mjs` for private delivery, host exclusion, alerts, mute, draft isolation, host rules and reload behavior on mobile and desktop.
 
 Run `node tests/night.mjs` for a complete two-game series with a spectator, reversible voting, reconnection, new illustrated avatars, shared crowns, individual awards and recap image export in Greek and English.
 

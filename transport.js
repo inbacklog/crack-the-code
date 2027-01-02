@@ -158,7 +158,7 @@ export class Connection {
     const remaining = this.coldStartUntil - Date.now();
     this.timeout = setTimeout(() => this.lost(socket), remaining > 0 ? Math.min(20_000, remaining) : 12_000);
     socket.onopen = () => {
-      if (this.socket === socket) socket.send(JSON.stringify(this.hello));
+      if (this.socket === socket) socket.send(JSON.stringify({ ...this.hello, whisper: true }));
     };
     socket.onmessage = ({ data }) => {
       if (this.socket !== socket) return;
@@ -170,6 +170,7 @@ export class Connection {
           clearTimeout(this.timeout);
           this.attempt = 0;
           this.chatSupported = packet.chat === true;
+          this.whisperSupported = packet.whisper === true;
           this.code = packet.code;
           this.hello = { op: 'resume', code: packet.code, token: packet.token };
           this.rememberAfter = 0;
@@ -206,7 +207,13 @@ export class Connection {
           this.onNudge?.(packet);
           break;
         case 'chat':
-          this.onChat?.(packet.message);
+          if (!Object.hasOwn(packet.message, 'to')) this.onChat?.(packet.message);
+          break;
+        case 'whisper':
+          if (this.view && typeof packet.message?.to === 'string' &&
+              (packet.message.to === this.view.me || packet.message.id === this.view.me)) {
+            this.onChat?.(packet.message);
+          }
           break;
         case 'chatError':
           this.onChatError?.(packet.error);
@@ -243,6 +250,18 @@ export class Connection {
   // Never queue a message for replay. A stale connection must not leak a
   // previous room's conversation, or reset an in-flight game's pending input.
   chat(value) {
+    return this.sendChat({ op: 'chat' }, value);
+  }
+
+  whisper(to, value) {
+    if (typeof to !== 'string' || !to || to === this.view?.me) {
+      this.onChatError?.('unavailable');
+      return false;
+    }
+    return this.sendChat({ op: 'whisper', to }, value);
+  }
+
+  sendChat(route, value) {
     const text = chatText(value);
     if (!text) {
       this.onChatError?.('badChat');
@@ -253,7 +272,11 @@ export class Connection {
       this.onChatError?.('network');
       return false;
     }
-    this.socket.send(JSON.stringify({ op: 'chat', text }));
+    if (route.op === 'whisper' && !this.whisperSupported) {
+      this.onChatError?.('unavailable');
+      return false;
+    }
+    this.socket.send(JSON.stringify({ ...route, text }));
     return true;
   }
 
@@ -303,6 +326,7 @@ export class Connection {
       if (error !== 'replaced') savedSeats(this.url, list => list.filter(s => s.token !== this.hello.token));
     }
     this.hello = null;
+    this.whisperSupported = false;
     this.view = null;
     this.pending.clear();
     this.change('closed');

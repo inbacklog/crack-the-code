@@ -148,3 +148,148 @@
   .chat-empty svg { display: none; }
   .chat-empty strong { margin-top: 0; }
 }
+
+/* The violet lock appears only for unread private messages. */
+.whisper-alert[hidden], .whisper-picker[hidden] { display: none; }
+.whisper-alert {
+  position: relative;
+  color: #fff;
+  border-color: #b7a3ff;
+  background: linear-gradient(145deg,#8852df,#5529ab);
+  box-shadow: inset 0 2px #ffffff36,0 3px #301678;
+}
+.whisper-alert span {
+  position: absolute;
+  right: -4px;
+  top: -6px;
+  width: 18px;
+  line-height: 18px;
+  font-size: 15px;
+  font-weight: 1000;
+  border-radius: 50%;
+  color: #301457;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--deep);
+}
+#top:has(.whisper-alert:not([hidden])) {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  background: linear-gradient(#0d102c,#0d102cf7 85%,transparent);
+}
+.whisper-face {
+  position: relative;
+  border-radius: 50%;
+  flex: none;
+}
+.whisper-face:hover, .whisper-face:focus-visible { box-shadow: 0 0 0 2px #c5b0ff; }
+.whisper-mark {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  background: #6634ba;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+}
+.online::after { pointer-events: none; }
+.whisper-picker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 9px;
+  margin-top: 9px;
+  border-radius: 12px;
+  color: #deceff;
+  background: #312962;
+  border: 1px solid #7361b4;
+}
+.whisper-picker select {
+  border: none;
+  font-size: 16px;
+  min-height: 38px;
+  padding: 5px 0;
+  background-color: #312962;
+}
+.whisper-picker:focus-within { outline: 2px solid var(--aqua); }
+#modal:has(.whisper) {
+  border-color: #a585f8;
+  background: linear-gradient(150deg,#352766,#1b1a45 65%);
+}
+#modal:has(.whisper) #modalTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #e2d6ff;
+}
+.whisper-person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.whisper-person .avatar { width: 34px; height: 34px; font-size: 20px; }
+.whisper-person bdi {
+  font-weight: 1000;
+  font-size: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.whisper-person .mini {
+  margin-left: auto;
+  flex: none;
+  color: #ede6ff;
+  background: #322860;
+  border: 1px solid #7361b4;
+}
+.whisper-person .mini[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+.whisper #chat-log {
+  height: clamp(110px, 41svh, 335px);
+  background: #130f32;
+  border-color: #7763ac85;
+}
+.whisper .chat-empty svg { color: #c3a9ff; transform: none; }
+.whisper .chat-bubble { background: #38295f; }
+.whisper .chat-bubble > div { color: #d7beff; }
+.whisper .chat-message.mine .chat-bubble { background: #6238ae; }
+.whisper .chat-bubble time { color: #e1dcf9; }
+.whisper-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.whisper-quick button {
+  flex: auto;
+  font-size: 14px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border-radius: 16px;
+  border: 1px solid #9272df;
+  background: #382664;
+  color: #f2eaff;
+}
+.whisper #chat-input:focus { border-color: #b693ff; }
+.whisper #chat-send { background: #c9abff; }
+@media (max-width: 380px) {
+  .room #top:has(.whisper-alert:not([hidden])) { padding-inline: 8px; }
+  .room #top:has(.whisper-alert:not([hidden])) .row { gap: 4px; }
+  #top:has(.whisper-alert:not([hidden])) :is(.tool,.nav) { width: 39px; padding: 0; }
+  #top:has(.whisper-alert:not([hidden])) [data-act=language] svg { display: none; }
+  .whisper-quick button { font-size: 13px; padding: 5px 7px; }
+  .whisper-person .mini { font-size: 13px; padding: 0 8px; }
+}
+@media (max-height: 620px) {
+  .whisper #chat-log { height: max(88px,calc(100svh - 363px)); }
+  .whisper .chat-empty { font-size: 12px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .whisper-alert:not([hidden]) span { animation: whisper-ping .38s ease-out; }
+  @keyframes whisper-ping {
+    0% { transform: scale(.65) rotate(-12deg); }
+    60% { transform: scale(1.25) rotate(5deg); }
+  }
+}

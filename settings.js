@@ -25,7 +25,10 @@ const names = {
   true: ['Automatic', 'Αυτόματος'],
   public: ['Public', 'Δημόσια'],
   semi: ['Scores only', 'Μόνο σκορ'],
-  private: ['Private', 'Ιδιωτικά']
+  private: ['Private', 'Ιδιωτικά'],
+  always: ['Always', 'Πάντα'],
+  between: ['Between games only', 'Μόνο μεταξύ παρτίδων'],
+  off: ['Off', 'Κλειστά']
 }
 
 const ruleHelp = {
@@ -68,6 +71,10 @@ const ruleHelp = {
   visibility: [
     'Public shows guesses. Scores only hides the symbols. Private also hides others’ scores and attempts during play. A human dealer sees all guesses.',
     'Δημόσια φαίνονται οι συνδυασμοί. Με «Μόνο σκορ» κρύβονται. Ιδιωτικά κρύβονται και τα σκορ και οι προσπάθειες μέχρι τη λήξη. Ο dealer βλέπει όλες τις προσπάθειες.',
+  ],
+  whispers: [
+    'Only the host can change this. Between games allows private messages in the lobby and on the results screen. Room chat stays available.',
+    'Το αλλάζει μόνο ο οικοδεσπότης. Με την επιλογή «Μόνο μεταξύ παρτίδων» στέλνετε προσωπικά μηνύματα στην αναμονή και στα αποτελέσματα. Η δημόσια συνομιλία μένει ανοιχτή.',
   ],
   revealHistory: [
     'The winning code and rankings always appear at the end. Enable this to reveal everyone’s previous guesses too.',
@@ -135,9 +142,9 @@ function escapeAttribute(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 }
 
-export function settingsForm(settings, t, local = false, readOnly = false, solo = false) {
+export function settingsForm(settings, t, local = false, readOnly = false, solo = false, whispers = 'edit') {
   const s = { ...defaults, ...settings }
-  const attributes = key => `id="rule-${key}" name="rule-${key}"${readOnly ? ' disabled' : ''}`
+  const attributes = key => `id="rule-${key}" name="rule-${key}"${readOnly || (key === 'whispers' && whispers !== 'edit') ? ' disabled' : ''}`
   const field = (key, title, input) =>
     `<div class="rule-field rule-${key}">
       <div class="rule-label"><label for="rule-${key}">${title}</label>
@@ -230,6 +237,7 @@ export function settingsForm(settings, t, local = false, readOnly = false, solo 
       ${hint('private', 'Results stay private until the end, except for a human dealer.',
         'Μέχρι τη λήξη τα αποτελέσματά σου είναι ιδιωτικά. Αν ένας παίκτης είναι dealer, τα βλέπει κι εκείνος.')}
       ${toggle('revealHistory', t('Share all guesses after the game', 'Εμφάνιση όλων των συνδυασμών στη λήξη'))}
+      ${local || whispers === 'hidden' ? '' : select('whispers', t('Private messages', 'Προσωπικά μηνύματα'), ['always', 'between', 'off'])}
     </div>
     <div class="rule-grid extras">
       ${toggle('tournament', t('Tournament', 'Τουρνουά'))}
@@ -311,7 +319,9 @@ function bindFavorites(form, rules, t, apply, hideTip) {
     // Whitelist only rules in this form, never a room view or nickname.
     const snapshot = {}
     for (const key of Object.keys(defaults)) {
-      if (form.elements.namedItem(`rule-${key}`)) snapshot[key] = values[key]
+      const field = form.elements.namedItem(`rule-${key}`)
+      // Older favorites predate private messages. Retain the room's current rule.
+      if (field && !(key === 'whispers' && (field.disabled || values[key] === undefined))) snapshot[key] = values[key]
     }
     if (mode === 'solo') Object.assign(snapshot, {
       mode:'free', auto:true, dealerChallenge:false, tournament:false, visibility:'private', revealHistory:false,
@@ -509,7 +519,7 @@ export function readSettings(form) {
   const settings = {}
   for (const [key, initial] of Object.entries(defaults)) {
     const field = form.elements.namedItem(`rule-${key}`)
-    if (!field) continue
+    if (!field || (key === 'whispers' && field.disabled)) continue
     if (field.type === 'checkbox') settings[key] = field.checked
     else if (typeof initial === 'boolean') settings[key] = field.value === 'true'
     else if (typeof initial === 'number') settings[key] = Number(field.value)

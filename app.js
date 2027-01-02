@@ -223,7 +223,10 @@ function dismiss() {
   dialog.querySelector('.private-result')?.remove()
   if (resultURL) URL.revokeObjectURL(resultURL)
   resultURL = null
-  if (chat.isOpen()) $('.chat-trigger')?.setAttribute('aria-expanded', 'false')
+  if (chat.isOpen()) {
+    $('.chat-trigger')?.setAttribute('aria-expanded', 'false')
+    dialog.querySelector('#room-chat').remove()
+  }
   if (dialog.open) dialog.close()
   document.body.append($('#toast'))
 }
@@ -472,6 +475,11 @@ function crowned(img) {
 function playerFace(p) {
   const portrait = avatar(p.name, p.avatar)
   const img = topIds.has(p.id) ? crowned(portrait) : portrait
+  if (!local && chat.canWrite(p)) {
+    const hint = t('Private message to ', 'Προσωπικό μήνυμα προς ') + p.name
+    const lock = view.phase === 'lobby' ? `<span class="whisper-mark">${icon('lock',11)}</span>` : ''
+    return btn('whisper', img + lock, 'whisper-face', title(hint) + ` data-id="${esc(p.id)}" aria-haspopup="dialog"`)
+  }
   return (local || p.id === view.me) && view.phase === 'lobby'
     ? btn(
       'avatar',
@@ -1609,6 +1617,7 @@ function receive(next) {
     clearNotes()
   }
   view = next
+  if (!local) chat.refresh()
   if (solo() && !challenge && next.phase === 'playing') {
     lastKeys = next.choices
     friendId = reward = null
@@ -2032,9 +2041,10 @@ function enter(action) {
 function rules() {
   const edit = view.phase === 'lobby' && admin() && !activeTournament()
   const settings = edit ? { ...view.settings, ...view.manual } : view.settings
+  const whispers = !net.whisperSupported ? 'hidden' : owner() ? 'edit' : 'read'
   modal(
     settingsTitle(),
-    `<form id="rules">${settingsForm(settings, t, !!local, !edit, solo())}
+    `<form id="rules">${settingsForm(settings, t, !!local, !edit, solo(), whispers)}
     ${
       edit
         ? `<button type="submit" class="big gold">${icon('check')}${t('Save settings', 'Αποθήκευση')}</button>`
@@ -2133,7 +2143,7 @@ document.addEventListener('paste', (e) => {
   updateInput()
 })
 document.addEventListener('pointerdown', e => {
-  if (chat.isOpen() && !e.target.closest('#modal, .chat-trigger')) dismiss()
+  if (chat.isOpen() && !e.target.closest('#modal, .chat-trigger, .whisper-alert')) dismiss()
 })
 document.addEventListener('click', async (e) => {
   const button = e.target.closest('[data-act]')
@@ -2203,8 +2213,14 @@ document.addEventListener('click', async (e) => {
       preferences()
       break
     case 'chat':
-      if (chat.isOpen()) dismiss()
+      if (chat.current() === '') dismiss()
       else if (view && !local && net.chatSupported) chat.open()
+      break
+    case 'whisper':
+      if (view && !local && id) chat.open(id)
+      break
+    case 'whisper-alert':
+      if (view && !local) chat.openUnread()
       break
     case 'help':
       help()

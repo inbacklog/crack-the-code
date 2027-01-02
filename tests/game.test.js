@@ -23,6 +23,23 @@ const fakeClock = t => {
   return ms => { time += ms }
 }
 
+test('only the host can change private messaging and older rooms accept normal settings', () => {
+  const g = create()
+  assert.equal(g.view('B').settings.whispers, 'always')
+  const set = (id, whispers) => g.act(id, {type:'settings', settings:{whispers}})
+  rejects(() => set('D','public'), 'badSettings')
+  g.act('D', {type:'dealer', id:'A'})
+  rejects(() => set('A','off'), 'forbidden')
+  set('D','between')
+  assert.equal(g.view('A').settings.whispers, 'between')
+  set('D','off')
+  g.act('A', {type:'settings', settings:{length:5}})
+  assert.equal(g.settings.whispers, 'off')
+  delete g.settings.whispers
+  g.act('A', {type:'settings', settings:{length:4}})
+  assert.equal(g.settings.whispers, 'always')
+})
+
 test('new rooms wait for every connected competitor, share each round and race to three wins', t => {
   const advance = fakeClock(t)
   const g = create()

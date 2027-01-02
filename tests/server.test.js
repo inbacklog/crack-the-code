@@ -178,6 +178,126 @@ test('chat validates text at the server, limits bursts and leaves game actions a
   assert.equal(host.seq, 1);
 });
 
+test('only the two current seats receive a whisper, even at the WebSocket level', async t => {
+  const host = player(t), dealer = player(t), a = player(t), b = player(t), viewer = player(t);
+  host.create('Host');
+  await until(() => host.view);
+  dealer.join(host.code, 'Dealer');
+  a.join(host.code, 'Alex');
+  b.join(host.code, 'Bea');
+  viewer.join(host.code, 'Spectator', true);
+  const clients = [host, dealer, a, b, viewer];
+  await until(() => clients.every(c => c.view?.players.length === 5));
+  assert.ok(clients.every(c => c.whisperSupported));
+  assert.equal(host.view.settings.whispers, 'always');
+  host.send({ type: 'dealer', id: dealer.view.me });
+  a.send({ type: 'avatar', avatar: 3 });
+  await until(() => dealer.view.dealer === dealer.view.me && row(dealer, a).avatar === 3);
+  dealer.send({ type: 'start', secret: '5832' });
+  await until(() => clients.every(c => c.view.phase === 'playing'));
+  const text = 'Συμμαχία; 🤫 <hello>';
+  const raw = [];
+  for (const c of clients) c.socket.addEventListener('message', e => {
+    if (e.data.includes(text)) raw.push([c.view.me, JSON.parse(e.data).op]);
+  });
+  a.socket.send(JSON.stringify({
+    op: 'whisper', to: b.view.me, text: ' ' + text + ' ', id: host.view.me,
+    name: 'Dealer', avatar: 10, at: 123,
+  }));
+  a.chat('public');
+  await until(() => clients.every(c => c.messages.at(-1)?.text === 'public'));
+  const { at } = b.messages[0];
+  assert.ok(at > 123);
+  assert.deepEqual(b.messages[0], { id: a.view.me, name: 'Alex', avatar: 3, at, text, to: b.view.me });
+  assert.deepEqual(a.messages, b.messages);
+  assert.deepEqual(raw.sort(), [[a.view.me, 'whisper'], [b.view.me, 'whisper']].sort());
+  for (const c of [host, dealer, viewer]) assert.deepEqual(c.messages.map(m => m.text), ['public']);
+  assert.equal(viewer.whisper(b.view.me, 'Hi'), true);
+  await until(() => b.messages.length === 3 && viewer.messages.length === 2);
+  assert.deepEqual(viewer.messages[1], b.messages[2]);
+  assert.equal(b.messages[2].id, viewer.view.me);
+  assert.equal(a.pending.size, 0);
+  assert.ok(clients.every(c => !JSON.stringify(c.views).includes(text)));
+});
+
+test('malformed, offline, old and cross-room whisper recipients never fall back to public chat', async t => {
+  const host = player(t), guest = player(t), outside = player(t);
+  host.create('Host');
+  outside.create('Other');
+  await until(() => host.view && outside.view);
+  guest.join(host.code, 'Guest');
+  await until(() => guest.view);
+  const id = guest.view.me;
+  for (const to of [undefined, null, host.view.me, outside.view.me]) {
+    host.socket.send(JSON.stringify({ op: 'whisper', to, text: 'private' }));
+  }
+  host.socket.send(JSON.stringify({ op: 'chat', to: id, text: 'private' }));
+  await until(() => host.chatErrors.length === 5);
+  assert.deepEqual(host.chatErrors, [...Array(4).fill('unavailable'), 'badChat']);
+  host.whisper(id, 'over the combined limit');
+  await until(() => host.chatErrors.at(-1) === 'rateLimit');
+  guest.whisperSupported = false;
+  assert.equal(guest.whisper(host.view.me, 'old server'), false);
+  assert.equal(guest.chatErrors.pop(), 'unavailable');
+  guest.whisperSupported = true;
+  const old = new WebSocket(host.url);
+  t.after(() => old.close());
+  await once(old, 'open');
+  old.send(JSON.stringify({ op: 'join', name: 'Older tab', code: host.code }));
+  await until(() => guest.view.players.length === 3);
+  const legacy = guest.view.players.find(p => p.name === 'Older tab');
+  guest.whisper(legacy.id, 'unsupported');
+  await until(() => guest.chatErrors.length === 1);
+  assert.equal(guest.chatErrors[0], 'unavailable');
+  const target = host.view.me;
+  host.stepAway();
+  await until(() => !guest.view.players.find(p => p.id === target).online);
+  guest.whisper(target, 'offline');
+  await until(() => guest.chatErrors.length === 2);
+  assert.equal(guest.chatErrors[1], 'unavailable');
+  guest.socket.send(JSON.stringify({ op: 'whisper', to: legacy.id, text: 'x'.repeat(241) }));
+  await until(() => guest.chatErrors.length === 3);
+  assert.equal(guest.chatErrors[2], 'badChat');
+  assert.deepEqual([...host.messages, ...guest.messages, ...outside.messages], []);
+});
+
+test('room whisper policies apply in the lobby, countdown, play, pause and results', async t => {
+  const host = player(t), guest = player(t);
+  host.create('Host');
+  await until(() => host.view);
+  guest.join(host.code, 'Guest');
+  await until(() => guest.view);
+  const to = host.view.me;
+  host.send({ type: 'settings', settings: { whispers: 'off' } });
+  await until(() => guest.view.settings.whispers === 'off');
+  guest.whisper(to, 'disabled');
+  await until(() => guest.chatErrors.length === 1);
+  guest.chat('public still works');
+  await until(() => host.messages.length);
+  host.send({ type: 'settings', settings: { whispers: 'between' } });
+  await until(() => guest.view.settings.whispers === 'between');
+  guest.whisper(to, 'lobby');
+  await until(() => host.messages.length === 2);
+  host.send({ type: 'start' });
+  await until(() => guest.view.phase === 'playing');
+  guest.whisper(to, 'countdown');
+  await until(() => guest.chatErrors.length === 2);
+  await until(() => row(guest, guest).canGuess);
+  guest.whisper(to, 'playing');
+  await until(() => guest.chatErrors.length === 3);
+  host.send({ type: 'pause' });
+  await until(() => guest.view.phase === 'paused');
+  guest.whisper(to, 'paused');
+  await until(() => guest.chatErrors.length === 4);
+  assert.deepEqual(guest.chatErrors, Array(4).fill('whispersOff'));
+  host.send({ type: 'end' });
+  await until(() => guest.view.phase === 'ended');
+  guest.whisper(to, 'results');
+  await until(() => host.messages.length === 3 && guest.messages.length === 3);
+  assert.deepEqual(host.messages.map(m => m.text), ['public still works', 'lobby', 'results']);
+  assert.deepEqual(guest.messages, host.messages);
+});
+
 test('session replacement requires the private token and invalidates the old connection', async t => {
   const host = player(t), other = player(t), fresh = player(t);
   host.create('One');
@@ -419,6 +539,9 @@ test('queued sockets cannot play, inspect the deal or use chat before their roun
   c.join(dealer.code, 'Chris');
   await until(() => c.view?.waiting === 'round');
   c.socket.send(JSON.stringify({ op: 'chat', text: 'Not playing yet' }));
+  c.whisper(a.view.me, 'Queued sender');
+  a.whisper(c.view.me, 'Queued recipient');
+  await until(() => a.chatErrors.includes('unavailable') && c.chatErrors.length === 2);
   c.send({ type: 'guess', guess: '5832' });
   a.chat('For active seats only');
   a.send({ type: 'guess', guess: '2385' });
@@ -433,6 +556,8 @@ test('queued sockets cannot play, inspect the deal or use chat before their roun
   assert.equal(c.view.waiting, null);
   assert.equal(row(c, c).canGuess, true);
   assert.deepEqual(c.messages, []);
+  a.whisper(c.view.me, 'Welcome!');
+  await until(() => c.messages[0]?.text === 'Welcome!');
   c.chat('I am in');
   c.send({ type: 'guess', guess: '5832' });
   await until(() => row(dealer, c).submitted);
@@ -694,15 +819,21 @@ test('a process restart retains private seats, a sealed round and the latest dep
   const chat = 'This stays out of Redis';
   a.chat(chat);
   await until(() => clients.every(c => c.messages.length));
+  const whisper = 'No private messages in Redis';
+  a.whisper(b.view.me, whisper);
+  await until(() => a.messages.length === 2 && b.messages.length === 2);
   assert.ok([...values.values()][0] === snapshot);
   a.send({ type: 'guess', guess: 'ΩΨΒΑ' });
   await until(() => row(dealer, a).submitted && !a.pending.size);
-  assert.ok([...values.values()].every(value => !value.includes(chat)));
+  assert.ok([...values.values()].every(value => !value.includes(chat) && !value.includes(whisper)));
   await stop(original);
   await start(new URL(original.origin).port);
   await until(() => clients.every(c => c.statuses.includes('reconnecting') && c.status === 'connected'));
   assert.deepEqual(clients.map(c => c.view.me), ids);
-  for (const c of clients) assert.deepEqual(c.messages.map(m => m.text), [chat]);
+  b.whisper(a.view.me, 'After restart');
+  await until(() => a.messages.length >= 3 && b.messages.length >= 3);
+  for (const c of [a, b]) assert.deepEqual(c.messages.map(m => m.text), [chat, whisper, 'After restart']);
+  assert.deepEqual(dealer.messages.map(m => m.text), [chat]);
   assert.equal(dealer.view.secret, 'ΩΨΑΒ');
   assert.equal(b.view.secret, null);
   assert.equal(row(b, a).history.length, 0);
