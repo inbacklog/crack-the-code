@@ -1,0 +1,201 @@
+/* The free-play lobby and chapter map share the same little vault. */
+.level-banner {
+  width: 100%;
+  margin: 14px auto 0;
+  display: grid;
+  grid-template-columns: min(30%,112px) 1fr auto;
+  padding: 3px 12px 3px 5px;
+  min-height: 78px;
+  text-align: left;
+  border-radius: 18px;
+  border: 2px solid #aa90f4;
+  background: radial-gradient(ellipse at 18% 95%, #ac6fef, transparent 47%),
+    linear-gradient(120deg,#42268b,#4e39a2 50%,#342677);
+  box-shadow: inset 0 2px 0 #ffffff28, 0 4px #24104f;
+}
+.vault-art { display: block; width: 100%; }
+.level-banner strong { font-size: 21px; font-weight: 1000; }
+.level-banner small { display: block; color: #edeaff; font-size: 13px; margin-top: 3px; }
+.level-banner > svg:last-child { color: var(--gold); }
+.free-play-label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 21px 0 12px;
+  font-size: 15px;
+  color: #e2e6ff;
+}
+.free-play-label::before, .free-play-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #767dbc75;
+}
+.level-map { --sky: #7744bf; --dusk: #48359a; }
+.level-map[data-chapter="1"] { --sky: #088597; --dusk: #144980; }
+.level-map[data-chapter="2"] { --sky: #b93e88; --dusk: #692d89; }
+.level-map[data-chapter="3"] { --sky: #d66b30; --dusk: #753457; }
+.vault-scene {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  isolation: isolate;
+  position: relative;
+  background: radial-gradient(ellipse at 80% 92%,var(--sky),transparent 58%),
+    linear-gradient(165deg,#262254,var(--dusk));
+  padding: 6px 6px 7px 14px;
+  margin-top: 14px;
+  border-radius: 18px 18px 0 0;
+}
+.vault-scene::before, .vault-scene::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  z-index: -1;
+}
+.vault-scene::before {
+  background: radial-gradient(1.7px 1.7px at 12% 65%, #fff8, transparent) 0 0/47px 37px,
+    radial-gradient(2px 2px at 32% 28%, #dfceff, transparent) 0 0/75px 58px;
+}
+.vault-scene::after {
+  background: #211d51;
+  clip-path: polygon(0 100%,0 87%,7% 87%,7% 95%,18% 95%,18% 90%,26% 90%,26% 96%,41% 96%,41% 91%,51% 91%,51% 68%,54% 68%,54% 55%,56% 55%,56% 67%,60% 67%,60% 79%,67% 79%,67% 64%,75% 64%,75% 90%,87% 90%,87% 77%,94% 77%,94% 43%,100% 43%,100% 100%);
+}
+.vault-heading { text-align: left; min-width: 0; padding-bottom: 10px; }
+.vault-heading small { font-size: 13px; color: #f3edff; }
+.vault-heading .row { gap: 7px; }
+.vault-heading .tool { background: #13153780; width: 34px; height: 34px; border-radius: 50%; }
+.vault-heading .tool:first-child svg { transform: rotate(180deg); }
+.vault-scene .vault-art { width: min(39%,150px); }
+.vault-heading h2 { margin: 7px 0 0; font-size: clamp(18px,5.5vw,25px); }
+.vault-path {
+  position: relative;
+  background: linear-gradient(#211d51,#0f1336);
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  grid-template-rows: repeat(2,82px);
+  align-items: center;
+  justify-items: center;
+  border-radius: 0 0 18px 18px;
+  padding: 0 5px 9px;
+}
+.vault-path > svg {
+  inset: -6px 5px auto;
+  position: absolute;
+  height: 164px;
+  width: calc(100% - 10px);
+  fill: none;
+  stroke: #9893e3;
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-dasharray: 3 6;
+}
+.vault-stop {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  border-radius: 20px;
+}
+.vault-stop:nth-of-type(4) { grid-row: 2; grid-column: 3; }
+.vault-stop:nth-of-type(5) { grid-row: 2; grid-column: 2; }
+.vault-stop:nth-of-type(6) { grid-row: 2; grid-column: 1; }
+.vault-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 23px;
+  font-weight: 1000;
+  background: linear-gradient(#646497,#3a3b6b);
+  color: #d3d5fa;
+  border: 3px solid #8788be;
+  box-shadow: 0 4px #343260, 0 7px 0 #0c0d29, inset 0 2px #ffffff38;
+}
+.vault-stop:disabled { opacity: 1; }
+.vault-disc svg {
+  position: absolute;
+  border-radius: 50%;
+  color: #cdceeb;
+  background: #23234f;
+  box-shadow: 0 0 0 2px #8286b5;
+  width: 21px;
+  height: 21px;
+  padding: 3px;
+  right: -5px;
+  bottom: -3px;
+}
+.cleared .vault-disc {
+  background: linear-gradient(#60efdd,#17b8ca);
+  border-color: #9fffee;
+  color: #14234d;
+  box-shadow: 0 4px #08818d,0 7px #0c0d29;
+}
+.vault-stop[aria-pressed=true] .vault-disc {
+  background: linear-gradient(#ffe481,#ffb71c);
+  border-color: #ffeda3;
+  color: #3a2352;
+  box-shadow: 0 4px #c56a1e, 0 0 0 6px #ffcf5338, 0 0 20px #ffba3870;
+}
+.star-total, .vault-stars, .vault-info > div {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.vault-star {
+  width: 20px;
+  height: 20px;
+  fill: #454878;
+  stroke: #797faf;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.vault-star .shine { fill: #fff7; stroke: none; }
+.vault-star.lit { fill: #ffbd24; stroke: #ffe083; filter: drop-shadow(0 2px 0 #b85214); }
+.star-total {
+  font-size: 15px;
+  color: var(--gold);
+  gap: 7px;
+  font-weight: 1000;
+}
+.vault-stop .vault-stars { position: absolute; bottom: 1px; }
+.vault-stop .vault-star { height: 17px; width: 17px; }
+.vault-stop .vault-star:nth-child(2) { transform: translateY(-4px); }
+.vault-info { margin: 15px auto 0; display: grid; gap: 4px; }
+.vault-info strong { font-size: 18px; font-weight: 1000; }
+.vault-info strong span { white-space: nowrap; }
+.vault-info > div { gap: 6px; color: var(--gold); font-size: 14px; }
+.level-map > p { margin: 14px 0 0; }
+.level-map .big { margin-top: 14px; }
+.level-goals .line + .line { margin-top: 10px; }
+.level-goals p { margin: 12px 0; font-size: 15px; }
+.level-goals > p:last-child { margin-bottom: 0; }
+.level-result .row { margin-top: 19px; flex-wrap: wrap; }
+.level-result .line b { color: var(--aqua); font-size: 18px; }
+.level-prize { margin: 14px 0; }
+.level-prize .vault-stars { gap: 7px; }
+.level-prize .vault-star { width: 46px; height: 46px; }
+.level-prize .vault-star:nth-child(2) { width: 58px; height: 58px; margin-top: -14px; }
+.level-prize .vault-star:first-child { transform: rotate(-12deg); }
+.level-prize .vault-star:last-child { transform: rotate(12deg); }
+@media (prefers-reduced-motion:no-preference) {
+  .level-prize .lit { animation: level-star .35s ease-out backwards; }
+  .level-prize .lit:nth-child(2) { animation-delay: .14s; }
+  .level-prize .lit:nth-child(3) { animation-delay: .28s; }
+}
+@keyframes level-star { from { scale: .4; opacity: 0; } 70% { scale: 1.18; } }
+@media (max-width:380px) {
+  .level-map { padding: 13px; }
+  .level-map .mini { font-size: 12px; padding: 0 7px; }
+  .vault-heading .row { gap: 4px; }
+  .vault-heading small { font-size: 12px; }
+  .vault-scene { padding-left: 8px; }
+  .vault-heading .tool { width: 30px; height: 30px; }
+  .vault-scene .vault-art { width: 35%; }
+  .vault-path { grid-template-rows: repeat(2,74px); }
+  .vault-path > svg { height: 148px; }
+  .vault-disc { width: 47px; font-size: 20px; }
+  .vault-info small, .level-map > p { font-size: 13px; }
+}

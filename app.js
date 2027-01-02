@@ -16,6 +16,8 @@ import { Connection } from './transport.js'
 import { BACKEND } from './config.js'
 import { city, icon } from './icons.js'
 import { bindSettings, label, readSettings, settingsForm } from './settings.js'
+import { createProgress, levels, levelSettings, starsFor } from './assets/levels.js'
+import { chapterStart, createLevelUI } from './assets/level-ui.js'
 
 const $ = (s) => document.querySelector(s)
 const stage = $('#stage'), dialog = $('#modal')
@@ -47,6 +49,8 @@ const primary = (act, text, img = 'check', attr = '') => btn(act, icon(img) + te
 const passTitle = () => t('Pass & Play', 'Στην ίδια συσκευή')
 const soloTitle = () => t('Solo', 'Σόλο')
 const solo = () => local?.players.size === 1
+const levelUI = createLevelUI({t, btn, primary})
+let progress, freeSolo, level
 const settingsTitle = () => t('Game settings', 'Ρυθμίσεις παιχνιδιού')
 const how = () => t('How to play', 'Πώς παίζεται')
 const codeTitle = () => t('Room code', 'Κωδικός δωματίου')
@@ -898,10 +902,10 @@ function historyCode(code) {
   return `<span role="img" class="picture-code" ${title(names)}>${[...code].map(key => picture(pool,key)).join('')}</span>`
 }
 function historyPane() {
-  const everyone = (!local && view.dealer === view.me) || view.settings.visibility === 'public' ||
-    (view.phase === 'ended' && view.settings.revealHistory)
+  const everyone = !solo() && ((!local && view.dealer === view.me) || view.settings.visibility === 'public' ||
+    (view.phase === 'ended' && view.settings.revealHistory))
   const personal = view.me !== view.dealer && !me().spectator && !(local && !solo() && view.phase === 'ended')
-  const winnersOnly = !everyone && !view.dealerWin && view.phase === 'ended' && view.winners.length > 0
+  const winnersOnly = !solo() && !everyone && !view.dealerWin && view.phase === 'ended' && view.winners.length > 0
   if (!personal && !everyone && !winnersOnly) return ''
   const mine = personal && ((!everyone && !winnersOnly) || showing === 'mine')
   const rows = view.players.filter((p) => !mine || p.id === view.me).flatMap((p) =>
@@ -1027,8 +1031,14 @@ async function previewResults(kind) {
   const box = $('.results-preview')
   const night = kind === 'night' ? nightRows(view.players, t) : null
   const card = night ? null : scoreCard(view, kind, t)
+  if (level && kind === 'game') {
+    const earned = view.winners.length ? starsFor(level, me().attempts) : 0
+    card.title = `${soloTitle()} · ${levelUI.title(level)} · ${label(level.pool,t)}`
+    card.headers[3] = t('Stars', 'Αστέρια')
+    card.rows[0].values[3] = earned + '/3'
+  }
   const text = resultsText(card, night)
-  const name = 'crack-the-code-' + (kind === 'game' ? view.game : kind) + '.png'
+  const name = 'crack-the-code-' + (level ? 'level-' + level.number : kind === 'game' ? view.game : kind) + '.png'
   let blob
   try {
     blob = night ? await nightImage(night, t) : await resultsImage(card, t)
@@ -1296,7 +1306,7 @@ function countdown() {
 function controls() {
   return `<div class="line controls"><div class="row">
     ${tool('rules', 'sliders', settingsTitle())}
-    ${tool('scores', 'cup', t('Live scores', 'Βαθμολογία'))}
+    ${tool('scores', 'cup', level ? t('Star goals','Στόχοι αστεριών') : t('Live scores', 'Βαθμολογία'))}
     ${!local ? tool('qr', 'qr', codeTitle()) : ''}
     ${!local && owner() ? tool('manage', 'users', playersTitle()) : ''}</div><div class="row">${
     admin()
@@ -1373,7 +1383,7 @@ function playing() {
     ${primary('pass', t('Hide & pass', 'Απόκρυψη και αλλαγή'), 'phone')}`
   } else if (p.canGuess) {
     body = `${view.turn === view.me && !local ? `<div class="turn-cue">${icon('bell',18)}${turnTitle()}</div>` : ''}
-    <div class="line"><h2>${local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
+    <div class="line"><h2>${level ? levelUI.title(level) : local ? esc(p.name) : t('Your guess', 'Η προσπάθειά σου')}</h2>
     <small>${t('Try', 'Προσπάθεια')} ${p.attempts + 1 + (view.limit ? p.skipped || 0 : 0)}${view.limit ? ' / ' + view.limit : ''}</small></div>${
       editor(false)
     }`
@@ -1386,7 +1396,8 @@ function playing() {
     }</h2>`}
   return `<div class="layout"><div class="stack">
     <section class="pane play center">${controls()}
-    <div class="play-detail">${solo() ? soloTitle() : label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}
+    <div class="play-detail">${level ? `${soloTitle()} · ${label(level.pool,t)}` :
+      `${solo() ? soloTitle() : label(s.mode, t)}${round} · ${t('Game', 'Παρτίδα')} ${view.game}`}
       ${s.dealerChallenge ? ' · ' + t('🛡️ Dealer Challenge', '🛡️ Πρόκληση dealer') : ''}</div>
       ${timers()}${
     scored && !pass?.done
@@ -1399,7 +1410,8 @@ function playing() {
     ${p.id !== view.dealer && !p.spectator && view.phase === 'playing' && !pass?.done
       ? btn('notes', icon('notes', 17) + notesTitle(), 'mini personal-notes') : ''}
     ${reactionStrip()}</section>
-    ${historyPane()}</div><div class="stack">${board()}${tournamentPanel()}${statsLink()}</div></div>`
+    ${level ? '' : historyPane()}</div><div class="stack">
+    ${level ? historyPane() + levelUI.mission(level,progress) : board() + tournamentPanel() + statsLink()}</div></div>`
 }
 function personalResult(player) {
   if (view.phase !== 'ended' || !player?.rank || player.id === view.dealer || player.spectator || player.waiting) return ''
@@ -1444,6 +1456,14 @@ function showSeatResult(id) {
 }
 
 function ended() {
+  if (level) {
+    return `<div class="layout"><div class="stack">
+      ${levelUI.result(level,progress,view.winners.length > 0,me().attempts)}
+      <section class="pane reveal center"><h3>${icon('unlock')}${t('The secret code','Ο μυστικός κωδικός')}</h3>
+        ${slots(view.secret,level.length)}${personalResult(me())}${timers()}
+        ${btn('results', icon('share',17) + shareTitle(), 'mini share-results')}
+      </section></div><div class="stack">${historyPane()}${levelUI.mission(level,progress)}</div></div>`
+  }
   const names = (ids) => ids.map((id) => esc(byId(id)?.name)).join(', ')
   const rematch = admin() && !activeTournament()
   const final = !!(view.champions.length || view.tournament?.finished)
@@ -1565,6 +1585,9 @@ function receive(next) {
     clearNotes()
   }
   view = next
+  if (level && phaseChange && next.phase === 'ended' && next.winners.includes(next.me)) {
+    progress.record(level.number, me().attempts)
+  }
   if (!next.waiting && !next.arrivedAfterGame && phaseChange && next.phase === 'ended' && !solo()) rememberChampions(next)
   topIds = new Set(solo() ? [] : leaders(view.players).map(p => p.id))
   if (!drafts.has(next.me)) drafts.set(next.me, new Draft(next.settings.length, next.settings.repeats))
@@ -1629,32 +1652,60 @@ function status(s) {
 }
 function newSolo() {
   clearNotes()
+  progress ??= createProgress()
   const g = new Game()
   const id = 'solo'
   try {
     g.join(id, nick.trim() || t('Player', 'Παίκτης'))
     g.act(id, {type: 'settings', settings: {auto: true, visibility: 'private', mode:'free', target:1}})
     g.act(id, {type: 'avatar', avatar: face})
-    local = g
+    local = freeSolo = g
     receive(g.view(id))
   } catch (e) {
     error(e.message)
   }
 }
 
+// A level is an isolated game. Keep free play's rules, records and session intact.
+function showLevels(number) {
+  if (!solo() || !['lobby','ended'].includes(view.phase)) return
+  if (number && (!levels[number - 1] || number > progress.unlocked)) return
+  if (local !== freeSolo) freeSolo.act(freeSolo.host, {type:'avatar', avatar:me().avatar})
+  level = number ? levels[number - 1] : null
+  local = freeSolo
+  receive(local.view(local.host))
+  globalThis.scrollTo(0, 0)
+}
+
+function playLevel(number) {
+  if (!solo() || !level || !['lobby','ended'].includes(view.phase) ||
+      !levels[number - 1] || number > progress.unlocked) return
+  const game = new Game()
+  const id = 'solo'
+  game.join(id, me().name)
+  game.act(id, {type:'avatar', avatar:me().avatar})
+  game.act(id, {type:'settings', settings:levelSettings(levels[number - 1])})
+  game.act(id, {type:'start'})
+  local = game
+  level = levels[number - 1]
+  receive(game.view(id))
+}
+
 function soloLobby(s) {
+  if (level) return levelUI.map(level, progress)
   const pools = ['numbers','colors','animals','greek','english','mixed']
   const sample = { numbers:'123', greek:'ΑΒΓ', english:'ABC', mixed:'A7Z' }
   const options = pools.map(pool => {
     const group = alphabet({pool})
     const art = pictures(pool) ? [0,2,5].map(i => picture(pool, group[i])).join('') : sample[pool]
-    return btn('solo-pool', `<span aria-hidden="true">${art}</span>${label(pool,t)}`, '',
+    const caption = pool === 'greek' ? t('Greek','Ελληνικά') : pool === 'english' ? t('English','Αγγλικά') : label(pool,t)
+    return btn('solo-pool', `<span aria-hidden="true">${art}</span>${caption}`, '',
       `data-value="${pool}" aria-pressed="${!s.surprise && s.pool===pool}"`)
   }).join('')
   return `<section class="pane solo solo-setup center">
     <div class="line"><h3>${icon('user')}${soloTitle()}</h3>${playerFace(me())}</div>
-    <p>${t('Pick a set. The computer will choose a secret for you.',
-      'Διάλεξε κατηγορία. Ο υπολογιστής θα φτιάξει τον μυστικό κωδικό.')}</p>
+    ${levelUI.banner(progress)}
+    <div class="free-play-label">${t('Free play','Ελεύθερο παιχνίδι')}</div>
     <div class="solo-pools">${options}</div>
     <p class="tiny">${s.surprise ? '🎲 ' : ''}${s.length} × ${label(s.pool,t)} · ${label(s.difficulty,t)}
       · ${s.repeats ? t('Repeats allowed', 'Με επαναλήψεις') : t('No repeats', 'Χωρίς επαναλήψεις')}</p>
@@ -1841,6 +1892,7 @@ function leave(permanent = false) {
   room = ''
   pass = null
   local = null
+  level = freeSolo = null
   localNames = ['', '']
   if (net.status !== 'closed') {
     if (permanent || me()?.spectator) net.close()
@@ -2056,6 +2108,26 @@ document.addEventListener('click', async (e) => {
       break
     case 'solo':
       newSolo()
+      break
+    case 'levels':
+      showLevels(progress.unlocked)
+      break
+    case 'free-play':
+      showLevels(null)
+      break
+    case 'level-select':
+      showLevels(Number(value))
+      stage.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
+      break
+    case 'level-page':
+      showLevels(chapterStart(Number(value)))
+      break
+    case 'level-start':
+    case 'level-retry':
+      playLevel(level.number)
+      break
+    case 'level-next':
+      playLevel(level.number + 1)
       break
     case 'solo-pool':
       send({ type: 'settings', settings: {pool: value, surprise: false} })

@@ -8,7 +8,17 @@ A player or the game sets a secret. On **Easy**, the default, a secret of `5832`
 
 Open **How to play** for illustrated examples, or try **Practice game** on the home screen. Arrange three animals, submit the guess and use the exact-position count to find the right order. The tutorial is local, works offline after the first load and awards no points.
 
-For a solo puzzle, select **Solo**, choose a category and press **Start game**. No nickname or invitation is required. The computer creates a fresh secret on your device. For multiplayer, follow the steps below.
+In **Solo**, open **Levels** for a series of puzzles or pick your own category under **Free play** and press **Start game**. The computer creates a fresh secret on your device. No nickname or invitation is required.
+
+### Solo levels
+
+Open **Solo → Levels → Play level 1**. Clear 24 safes in four chapters, starting with two animals and finishing with six digits. Each puzzle has a guess limit, no timer and no repeated symbols. Duplicate guesses cost nothing. The first two chapters show only the keys you need. Later puzzles introduce extra keys. The star targets appear below your guesses.
+
+Every win unlocks the next level. Earn up to three stars per level and 72 overall. A replay generates a fresh puzzle and keeps your best score. Progress is a list of best guess counts in this browser's local storage. It stays separate from Free play and multiplayer. Reloading ends a puzzle in progress. Clearing site data removes saved scores. With storage blocked, progress lasts only in the current page. Both Solo modes work offline after the first complete load.
+
+**Σόλο → Επίπεδα → Παίξε το επίπεδο 1**. Άνοιξε 24 χρηματοκιβώτια σε 4 κεφάλαια. Βρες τον κωδικό μέσα στο όριο προσπαθειών για να ξεκλειδώσεις το επόμενο επίπεδο. Κάθε νίκη μετράει, ακόμη και με ένα αστέρι. Μπορείς να ξαναπαίξεις για καλύτερο σκορ. Η πρόοδος αποθηκεύεται στον ίδιο browser.
+
+### Multiplayer
 
 1. Pick a nickname or tap the dice for one of 52 suggestions like **Pharma Llama**. Tap your portrait to pick one of 32 avatars or let the mystery button reveal one at random. Create a room and share the six-character code, invitation link or QR code. Friends can join from the same Wi-Fi or another network.
 2. The default is four digits on Easy, one guess each per round with no time limit, scores visible and guesses hidden from other players. The dealer rotates each game. First to three wins takes the series. Change any of these in **Game settings**.
@@ -219,6 +229,8 @@ Run `node tests/auto.mjs` to verify the automatic dealer in three browser sessio
 Run `node tests/reentry.mjs` to check rejoining from home and a fresh tab, nickname protection, sealed history, automatic admission including a winning round, and permanent exit. Run `node tests/nudges.mjs` for the four-player nudge threshold with simulated vibration and muting.
 
 Run `node tests/transfer.mjs` to move a sealed guess to another profile in a locked room and cheer a joint winner. Run `node tests/refresh.mjs` for online tab restoration and cleanup. Run `node tests/attendance.mjs` for a real 45-second wait, confirmed skip, limits and late entry. Run `node tests/rivalry.mjs` for bilingual duels, ties and personal records.
+
+Run `node tests/levels.mjs` for bilingual offline Solo progression, retry, unlocking, storage and Free play at mobile and desktop sizes.
 
 Run `node tests/coffee.mjs` to verify the bilingual sponsor link, the support button, all four QR files and destinations, copying, offline availability and game input isolation. The test never opens a payment page or wallet.
 
